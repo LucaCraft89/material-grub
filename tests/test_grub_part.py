@@ -260,6 +260,23 @@ ev(event='done', rc=0)
         self.assertIn("grub-mkconfig failed: syntax error", text)
         self.assertIn("/var/log/material-boot/install.log", text)
 
+    def test_an_event_with_no_text_shows_nothing(self):
+        src = "import json\nprint(json.dumps({'event': 'progress', 'pct': 40}))\nprint(json.dumps({'event': 'step', 'msg': 'A'}))\n"
+        _rc, got, _printed, _ = self.run_text(src)
+        self.assertEqual(got, [{"event": "step", "text": "A"}])  # no None reaches the view (it printed "None" lines)
+
+    def test_a_dry_run_without_root_is_a_plan_not_a_failure(self):
+        failing = "print('Not running as root: the grub.cfg diff needs root')\nraise SystemExit(1)\n"
+        with tempfile.TemporaryDirectory() as t:
+            fake = Path(t) / "installer.py"
+            fake.write_text(failing)
+            with mock.patch.object(part_grub, "ENGINE", fake), mock.patch("os.geteuid", return_value=1000):
+                notes = part_grub.hook_plan(ctx(json=False))
+            self.assertTrue(any("sudo ./install.sh --dry-run" in n for n in notes))
+            with mock.patch.object(part_grub, "ENGINE", fake), mock.patch("os.geteuid", return_value=0):
+                with self.assertRaisesRegex(RuntimeError, "dry run failed"):
+                    part_grub.hook_plan(ctx(json=False))
+
     def test_the_translation(self):
         self.assertEqual(part_grub.to_view({"event": "step", "msg": "A"}), {"event": "step", "text": "A"})
         self.assertEqual(part_grub.to_view({"event": "ok", "msg": "B"}), {"event": "detail", "text": "B"})
