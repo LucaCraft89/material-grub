@@ -4,6 +4,11 @@
 
 **Breaking, and shipped as a minor release on the maintainer's call (by semantic versioning it is a major change):** the `material-grub` command and the graphical editor of this package are gone.
 
+**Added**
+- A logo of your own: `LOGO_FILE` (the editor writes `/var/lib/material-boot/logo.png`) is the cookie's `machine-logo.png` before the firmware's, drawn as `LOGO_STYLE` says (`silhouette`, `colour`); a missing or broken file leaves the firmware's.
+- The installer shows the scenes' progress as a text wave.
+- Ventoy: `--res auto` is the default (themes for 720p, 1080p, 1440p, 4K and this screen, `gfxmode: auto`, `resolution_fit`); not tried on a real stick yet.
+
 **Changed**
 - **`material-grub` is replaced by `material-boot grub ...`** (`apply`, `doctor`, `preview`, `ventoy`, `uninstall`); the look commands are `material-boot core colour | conf | presets | overrides`, the editor is `material-boot ui`. An old word prints where it went. The code is `install/bin/cmd_grub.py` (it was `cmd_cli.py`).
 - **The kernel hooks call `material-boot grub apply`** (the Debian kernel hook, the Arch pacman hook); Plymouth rebuilds `grub.cfg` the same way.
