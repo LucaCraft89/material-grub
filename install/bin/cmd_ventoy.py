@@ -3,7 +3,7 @@
  - renders the scenes of the chosen STYLE (rail | clean | list) like config time does on a PC, writes /ventoy/themes/material_WxH/
  - merges `theme` and `menu_class` into /ventoy/ventoy.json (backup kept, user entries stay first, --uninstall removes only what this tool added)
 usage: material-grub-ventoy STICK [--pkg DIR] [--res WxH[,WxH...]] [--gfxmode MODE] [--conf FILE] [--logo FILE] [--uninstall]
-The first --res is the screen mode Ventoy starts in (gfxmode); with several, Ventoy switches to the matching theme when the resolution is changed (F5 Tools). `--gfxmode max` is accepted but did not work in QEMU/OVMF (broken display).
+Without --res (or with `--res auto`) the theme is written for the common screen sizes and this computer's own, and Ventoy starts in the display's preferred mode (`auto`) and uses the theme that fits it. With --res WxH,... the first is the screen mode Ventoy starts in (gfxmode); with several, Ventoy switches to the matching theme when the resolution is changed (F5 Tools). `--gfxmode max` is accepted but did not work in QEMU/OVMF (broken display).
 STICK is the mount point of the Ventoy data partition. Options come from STICK/ventoy/material-grub.conf (same keys as /etc/material-grub.conf)."""
 
 import json
@@ -414,13 +414,23 @@ LOGOS = {}  # full-colour logos of catalog entries that have their own (PNLug)
 entries = []
 
 
+AUTO_SIZES = ("1920x1080", "1280x720", "2560x1440", "3840x2160")  # 1080p first: it is the theme Ventoy uses when none of the others fits
+
+
+def auto_res(avail, native=None):
+    """The sizes of `--res auto` (the default): the common screen sizes and, when this computer's own size can be told, that too. The stick is used on screens that
+    are not known when it is themed, so it carries a theme for each common size and Ventoy picks the one that fits the display it booted on (resolution_fit)
+    with GRUB's own `auto` mode, which is the display's preferred one."""
+    out = [r for r in AUTO_SIZES if r in avail]
+    if native:
+        n = f"{native[0]}x{native[1]}"
+        if n not in out:
+            out.append(n)
+    return out or avail[:1]
+
+
 def default_res(avail):
-    """The sizes to write themes for when --res is not given: this computer's own screen size when it can be told (the stick is usually themed on the PC it is
-    used with), else 1080p; and 1080p as the second theme, so that Ventoy's resolution_fit has a real fallback. (This used to be the alphabetically first
-    built-in size, 1280x720, whatever the screen: a theme for the wrong size.)"""
-    native = mgtheme.native_mode()
-    first = f"{native[0]}x{native[1]}" if native else ("1920x1080" if "1920x1080" in avail else avail[0])
-    return [first] + (["1920x1080"] if first != "1920x1080" and "1920x1080" in avail else [])
+    return auto_res(avail, mgtheme.native_mode())
 
 
 def bundle_dir(res, avail, tmp):
@@ -486,7 +496,9 @@ def main():
     rules = mgrub.load_rules(PKG)
     classes = json.loads((PKG / "classes.json").read_text())
     avail = sorted(p.name for p in (PKG / "res").iterdir())
-    resl = [r for r in (arg("--res") or "").split(",") if r] or default_res(avail)
+    res_arg = arg("--res") or "auto"
+    resl = default_res(avail) if res_arg == "auto" else [r for r in res_arg.split(",") if r] or default_res(avail)
+    auto_mode = res_arg == "auto"
     for r in resl:
         if r != "basic" and mgtheme.parse_mode(r) is None:
             sys.exit(
@@ -812,7 +824,7 @@ def main():
     th.update(
         {
             "file": theme_files[0] if len(theme_files) == 1 else theme_files,
-            "gfxmode": arg("--gfxmode") or ("auto" if resl[0] == "basic" else resl[0]),
+            "gfxmode": arg("--gfxmode") or ("auto" if auto_mode or resl[0] == "basic" else resl[0]),
             "fonts": fonts,
         }
     )
