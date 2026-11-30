@@ -77,6 +77,9 @@ def to_view(ev):
     """An event of the engine as an event of the one view (docs/plans/ux.md 3.1): its steps are the steps, its warnings and errors stay what they are, and
     everything else it says (the checks, the ok lines, its own banner, the output of the programs it runs) is detail: shown with -v, always in the log."""
     kind = ev.get("event")
+    if kind == "progress":  # a step that knows how far it is (drawing the scenes): the view shows a wave
+        pct = ev.get("percent")
+        return {"event": "progress", "fraction": pct / 100} if isinstance(pct, (int, float)) else None
     text = str(ev.get("msg") or ev.get("text") or "").strip()
     if not text:
         return None

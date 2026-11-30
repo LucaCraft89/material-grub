@@ -282,6 +282,9 @@ ev(event='done', rc=0)
         self.assertEqual(part_grub.to_view({"event": "ok", "msg": "B"}), {"event": "detail", "text": "B"})
         self.assertEqual(part_grub.to_view({"event": "error", "msg": "C", "code": 2}), {"event": "error", "text": "C"})
         self.assertIsNone(part_grub.to_view({"event": "info", "msg": "  "}))
+        # the render ticks say how far the scenes are: the view draws a wave from them
+        self.assertEqual(part_grub.to_view({"event": "progress", "label": "rendering scenes", "percent": 40, "count": 4, "total": 10}), {"event": "progress", "fraction": 0.4})
+        self.assertIsNone(part_grub.to_view({"event": "progress", "percent": None}))
 
 
 class InstalledCopy(unittest.TestCase):
