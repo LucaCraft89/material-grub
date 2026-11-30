@@ -33,6 +33,22 @@ def penguin_if_no_logo(path, pkg, size):
         pass
 
 
+def custom_logo(path, conf, size):
+    """Write the logo of your own (LOGO_FILE, drawn as LOGO_STYLE says) as `path`. False when none is chosen, it is gone or it cannot be read: the firmware's logo then."""
+    if not conf.get("LOGO_FILE"):
+        return False
+    try:
+        import mgscenes
+
+        im = mgscenes.machine_logo(None, size, fallback=False, conf=conf, custom_only=True)
+        if im is None:
+            return False
+        im.save(path)
+        return True
+    except Exception:  # never stop a build for a broken picture
+        return False
+
+
 def bundle_sizes(text):
     """(label font size, raw font size) named in a built bundle's theme.txt: the fonts and pictures that are copied carry those sizes in their names."""
     fs, rs = re.search(r"MG-Label Regular (\d+)", text), re.search(r"MG-Raw Regular (\d+)", text)
@@ -116,7 +132,9 @@ def main():
         for n in names:
             shutil.copyfile(src, tmp / "icons" / f"{n}.png")
     logo_px = round(120 * h / 1080)  # the firmware logo in the top-right cookie, sized for this screen
-    if conf["LOGO"] == "on" and conf["COOKIE"] == "on" and not basic:
+    if conf["LOGO"] == "on" and conf["COOKIE"] == "on" and not basic and custom_logo(tmp / "machine-logo.png", conf, logo_px):
+        pass  # a logo of your own (LOGO_FILE) is the cookie's logo
+    elif conf["LOGO"] == "on" and conf["COOKIE"] == "on" and not basic:
         subprocess.run(
             [
                 sys.executable,
