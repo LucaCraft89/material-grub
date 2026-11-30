@@ -67,6 +67,7 @@ HINTS = [
 THEMES = "ventoy/themes"
 STATE = "ventoy/material-grub-state.json"
 OVERRIDES = "ventoy/material-grub-overrides.json"  # the stick's own overrides.json (same format; match "title" = text of the file name)
+LOGOFILE = "ventoy/material-grub-logo.png"  # a logo of your own for the cookie (the editor writes it; used when the stick's conf has LOGO_FILE set)
 ICONS = "ventoy/material-grub-icons"  # pictures the overrides on the stick point to
 
 
@@ -373,6 +374,21 @@ def logo_png(path, size, src=None):
     out.save(path)
 
 
+def custom_logo_of(stick, conf, size):
+    """The logo of your own (the stick's ventoy/material-grub-logo.png, when LOGO_FILE is set in its conf) drawn as LOGO_STYLE says, or None: the Ventoy logo then."""
+    own = stick / LOGOFILE
+    if not conf.get("LOGO_FILE") or not own.is_file():
+        return None
+    try:
+        import mgscenes
+
+        return mgscenes.machine_logo(
+            None, size, fallback=False, custom_only=True, conf={"LOGO_FILE": str(own), "LOGO_STYLE": conf.get("LOGO_STYLE", "silhouette")}
+        )
+    except Exception:  # a broken picture must not stop the theme: the Ventoy logo is used
+        return None
+
+
 def load_json(p):
     try:
         return json.loads(Path(p).read_text() or "{}")
@@ -639,7 +655,12 @@ def main():
                 shutil.copy(cand, tmp / "unicode.pf2")
                 break
         if conf["LOGO"] == "on" and conf["COOKIE"] == "on":
-            logo_png(tmp / "machine-logo.png", int((rdir / "logo_size").read_text().strip()), arg("--logo"))
+            logo_px = int((rdir / "logo_size").read_text().strip())
+            own = custom_logo_of(stick, conf, logo_px)
+            if own is not None:
+                own.save(tmp / "machine-logo.png")
+            else:
+                logo_png(tmp / "machine-logo.png", logo_px, arg("--logo"))
         bgs = sorted((PKG / "scenes" / aspect / "bg").glob("*.png"))
         R = mgscenes.Renderer(PKG, Image.open(bgs[0]).height)
         R.hint_labels = HINTS
