@@ -2,8 +2,8 @@
 # Builds from source: the package ships the sources, and the theme is rendered on the target machine by the install script
 # (post_install / post_upgrade), so nothing prebuilt is ever downloaded. Not published on the AUR yet.
 pkgbase=material-grub
-pkgname=('material-grub' 'material-grub-gui')
-pkgver=0.7.1
+pkgname=('material-grub')
+pkgver=1.2.0
 pkgrel=1
 pkgdesc='Material 3 Expressive GRUB theme, built from source on your machine'
 arch=('any')
@@ -15,18 +15,10 @@ source=("$pkgbase-$pkgver.tar.gz::${MG_SOURCE:-https://github.com/LucaCraft89/ma
 sha256sums=('SKIP' 'SKIP')   # the release script fills in the real sums once the tag exists
 
 package_material-grub() {
-  depends=('grub' 'librsvg' 'python>=3.9' 'python-pip' 'python-pillow')
+  depends=('material-boot-core>=1.2.0' 'grub' 'librsvg' 'python>=3.9' 'python-pip' 'python-pillow')
   backup=('etc/material-grub.conf')
   install=material-grub.install
   cd "$srcdir/$pkgbase-$pkgver"
   sh packaging/common/install-tree.sh . "$pkgdir"
   install -Dm644 "$srcdir/material-grub.hook" "$pkgdir/usr/share/libalpm/hooks/material-grub.hook"
-}
-
-package_material-grub-gui() {
-  pkgdesc='Optional graphical editor for the Material GRUB theme (a local web UI)'
-  depends=("material-grub=$pkgver" 'python-pillow' 'polkit')
-  optdepends=('librsvg: use your own SVG icons')
-  cd "$srcdir/$pkgbase-$pkgver"
-  sh packaging/common/install-gui-tree.sh . "$pkgdir"
 }

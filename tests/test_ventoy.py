@@ -329,14 +329,69 @@ class Stick(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.d, ignore_errors=True)
 
-    def run_tool(self, *a):
+    def run_tool(self, *a, res="1920x1080"):
         (self.d / "ventoy/material-grub.conf").write_text("MODE=snapshot\n")
         return subprocess.run(
-            [sys.executable, str(TOOL), str(self.d), "--pkg", str(PKG), "--res", "1920x1080", *a],
+            [sys.executable, str(TOOL), str(self.d), "--pkg", str(PKG), "--res", res, *a],
             capture_output=True,
             text=True,
             check=True,
         )
+
+    def test_exact_size_for_an_unusual_screen(self):
+        self.run_tool(res="1366x768,1920x1080")
+        j = json.loads(self.vj.read_text())
+        theme = self.d / "ventoy/themes/material_1366x768/theme.txt"
+        self.assertTrue(theme.exists())
+        self.assertIn("50%", theme.read_text())  # centred, so a near-miss mode does not push it into a corner
+        self.assertTrue((self.d / "ventoy/themes/material_1920x1080/theme.txt").exists())
+        self.assertIn("1366x768", j["theme"]["gfxmode"])
+        self.run_tool("--uninstall", res="1366x768,1920x1080")
+        self.assertFalse((self.d / "ventoy/themes/material_1366x768").exists())
+
+    def test_a_logo_of_your_own_is_the_cookies_logo_on_the_stick(self):
+        """LOGO_FILE in the stick's conf and ventoy/material-grub-logo.png: that picture (as LOGO_STYLE says) instead of the Ventoy logo; a broken one leaves the Ventoy logo."""
+        from PIL import Image
+
+        def logo_pixels(extra):
+            (self.d / "ventoy/material-grub.conf").write_text("MODE=snapshot\n" + extra)
+            subprocess.run(
+                [sys.executable, str(TOOL), str(self.d), "--pkg", str(PKG), "--res", "1920x1080"],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            im = Image.open(self.d / "ventoy/themes/material_1920x1080/machine-logo.png").convert("RGBA")
+            return [im.getpixel((x, y)) for x in range(0, im.width, 3) for y in range(0, im.height, 3)]
+
+        red = Image.new("RGBA", (200, 100), (0, 0, 0, 0))
+        red.paste((220, 30, 30, 255), (20, 10, 180, 90))
+        red.save(self.d / "ventoy/material-grub-logo.png")
+        own = "LOGO_FILE=/var/lib/material-boot/logo.png\n"
+        col = logo_pixels(own + "LOGO_STYLE=colour\n")
+        self.assertTrue(any(a > 200 and r > 180 and b < 80 for r, g, b, a in col), "your picture, in colour")
+        sil = logo_pixels(own)
+        self.assertTrue(
+            any(a > 200 for r, g, b, a in sil) and not any(a > 200 and r > 100 for r, g, b, a in sil),
+            "as a dark silhouette",
+        )
+        ventoy = logo_pixels("")
+        self.assertTrue(
+            any(a > 200 and b > r + 40 for r, g, b, a in ventoy), "without LOGO_FILE the blue Ventoy logo stays"
+        )
+        (self.d / "ventoy/material-grub-logo.png").write_bytes(b"not a picture")
+        self.assertTrue(
+            any(a > 200 and b > r + 40 for r, g, b, a in logo_pixels(own)), "a broken file leaves the Ventoy logo"
+        )
+
+    def test_basic_theme(self):
+        self.run_tool(res="basic")
+        j = json.loads(self.vj.read_text())
+        self.assertEqual(j["theme"]["gfxmode"], "auto")
+        text = (self.d / "ventoy/themes").rglob("theme.txt")
+        for t in text:
+            self.assertNotIn("desktop-image", t.read_text())
+        self.assertEqual(j.get("menu_class", [{}])[0], {"key": "mine", "class": "x"})
 
     def test_install_rerun_uninstall(self):
         orig = json.loads(self.vj.read_text())

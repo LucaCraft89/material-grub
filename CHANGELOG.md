@@ -1,5 +1,58 @@
 # Changelog
 
+## 1.2.0 (2026-11-28)
+
+**Breaking, and shipped as a minor release on the maintainer's call (by semantic versioning it is a major change):** the `material-grub` command and the graphical editor of this package are gone.
+
+**Added**
+- A logo of your own: `LOGO_FILE` (the editor writes `/var/lib/material-boot/logo.png`) is the cookie's `machine-logo.png` before the firmware's, drawn as `LOGO_STYLE` says (`silhouette`, `colour`); a missing or broken file leaves the firmware's.
+- The installer shows the scenes' progress as a text wave.
+- Ventoy: `--res auto` is the default (themes for 720p, 1080p, 1440p, 4K and this screen, `gfxmode: auto`, `resolution_fit`); not tried on a real stick yet.
+
+**Changed**
+- **`material-grub` is replaced by `material-boot grub ...`** (`apply`, `doctor`, `preview`, `ventoy`, `uninstall`); the look commands are `material-boot core colour | conf | presets | overrides`, the editor is `material-boot ui`. An old word prints where it went. The code is `install/bin/cmd_grub.py` (it was `cmd_cli.py`).
+- **The kernel hooks call `material-boot grub apply`** (the Debian kernel hook, the Arch pacman hook); Plymouth rebuilds `grub.cfg` the same way.
+- **The editor moved to material-boot-core** (`material-boot ui`) and edits GRUB, Plymouth and Ventoy in one place. The `material-grub-gui` package, `gui/`, `--with-gui` and the installer's "graphical editor" question are removed.
+- The installer removes the old command from `/usr/local/bin` (the core backs it up first, together with the old editor); `doctor` and the notice list it as a leftover until then.
+- GRUB reports its steps through the shared progress view of the installer (a live clock on long steps, the engine's own banner is no longer shown).
+- Needs material-boot-core 1.2.0 or newer.
+
+**Fixed**
+- Nothing in the installer or the hooks needs the `material-grub` command any more (the editor's helper, the Debian kernel hook, the Arch hook and Plymouth called it).
+
+## 1.1.0 (2026-11-27)
+
+The questions the installer asks, now on Material Boot's installer screen.
+
+**New**
+- **The part declares its questions** (`install.questions` in `material-boot-part.json`; see material-boot-core's `docs/plugins.md`): the screen of `material-boot core install` (material-boot-core 1.1.0) asks the screen resolution (detected, a list of sizes, or typed), the raw entry name line, the countdown bar, the timeout, and whether to install the graphical editor. The answers reach the same options and settings as before (`--grub-res`, `--grub-with-gui`, `RAW_NAME`, `COUNTDOWN`, `TIMEOUT`).
+- With an older core the field is ignored, and the options work as flags exactly as in 1.0.x.
+
+## 1.0.0 (2026-11-27)
+
+Material GRUB is now one part of Material Boot: it uses the shared `material-boot-core`, installs together with the optional Plymouth boot splash through one installer (the bundle attached to the material-boot-core release), and takes optional parts from other packages. The old commands keep working, and nothing changes without a part.
+
+**New**
+- **Optional parts (plugins):** another package can install one manifest and add a sub-command (`material-grub plymouth ...`), a menu entry and a line in `help`, `version` and `doctor`; a part that is missing, broken or written for another plugin API is reported, never fatal. See `docs/plugins.md`.
+- **Updates know about existing installs:** the installer and the packages detect an install that is already there (and how it was made), show a notice before changing anything, keep the settings, back up the files an update changes (restored if a step fails), refuse a downgrade and a source install over a package's files (`--force` overrides), and record what is installed in `/var/lib/material-grub/state.json`. `material-grub doctor` shows the same detection. See `docs/install.md`.
+- Runtime options `PLYMOUTH`, `PLYMOUTH_BAR` and `PLYMOUTH_MOTION` in `/etc/material-grub.conf` (validated, kept in presets); they do nothing until the Plymouth part is installed.
+
+**New (the GUI, with the optional Plymouth part)**
+- **A Boot splash page** in the GUI, shown only when the Plymouth part is installed: on or off, the loading bar, how much moves, three stills of the real splash (boot, disk password, shutdown) that follow the unsaved settings, and two buttons for the splash alone. *Apply* now updates GRUB first and then the boot splash; a Plymouth failure puts Plymouth back by itself and leaves the menu applied. The kernel command line and the mkinitcpio hooks are edited **only when the person ticks a box on that page, every session** (`plymouth_cmdline` in the request; otherwise `--no-cmdline`).
+- The helper has a fixed `plymouth` verb (`apply`, `remove`) next to `apply` and `update`; the polkit policy is unchanged. The server has `/api/plymouth/preview` and `/api/plymouth/run`, both answering 404 without the part.
+
+**Changed**
+- **Material GRUB now uses material-boot-core** for the code it shares with the other Material Boot parts: the palettes, the scene renderer, the conf, overrides and presets, the state record and the migrations moved there (about 2,000 lines fewer here; the old module names stay and point at the core). **The core is a requirement**: the installed tools import it from `/usr/share/material-boot/lib` and say what to install when it is missing; `sudo ./install.sh` checks for it before it touches anything. See `docs/install.md`.
+- **Python 3.9 or newer is needed** (it was documented as 3.8, but the colour library the tools import never worked on 3.8). `install.sh` looks for 3.9+.
+- The package no longer carries its own copy of the colour library (the core has it).
+
+**Fixed**
+- **Documentation screenshots showed a Dell logo in the cookie.** `make_screenshots.py` and `make_ventoy_screenshots.py` built the theme on the maintainer's own machine and so baked in its firmware logo. They now pin the no-logo case (the Linux penguin, the same everywhere); set `MG_BGRT_IMAGE` to make a one-off picture with a real logo. The pictures already committed under `docs/screenshots/` still have it until they are regenerated.
+- **The theme filled only a corner of the screen, with gray edges at the bottom and right** (seen on a 1366x768 laptop). Every size that was not a built-in one was snapped to the nearest bundle (1366x768 -> 1280x720), so the theme was drawn for 1280x720 on a bigger screen, in pixels. Now a theme is written for exactly the screen size (the fonts and pictures of the closest bundle, a `theme.txt` for the real width and height) and every position is relative to the centre of the screen, so a firmware that picks a near-by mode (1360x768 for 1366x768) gets a centred theme, not one in a corner. GRUB is asked for `WxH,auto`, so it still has a fallback mode.
+- **A mode nobody can use** (`GRUB_GFXMODE=keep`, a typo, 99999x5) no longer ends in a gray or empty screen: the **basic theme** is used, a plain list and countdown that does not depend on any size.
+- **Ventoy:** the default size is this computer's own screen (it was the alphabetically first built-in size, 1280x720), any `WxH` in `--res` gets a theme of exactly that size, and `--res basic` writes the size-independent theme.
+- `material-grub doctor` compares the configured mode with the theme in use and with the display's native mode.
+
 ## 0.7.1 (2026-11-18)
 
 One command.

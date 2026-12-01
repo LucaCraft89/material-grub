@@ -49,7 +49,7 @@ def main():
     R.bg_dir = pkg / "scenes" / aspect / "bg"
     if os.environ.get("MG_PREVIEW_LOGO") == "1" and conf["COOKIE"] == "on" and conf["LOGO"] == "on":
         R.preview_logo = mgscenes.machine_logo(
-            pkg, round(120 * scene_size[1] / 1080)
+            pkg, round(120 * scene_size[1] / 1080), conf=conf
         )  # only the previews draw it: GRUB itself shows machine-logo.png
     ov, problems = mgoverrides.load()
     for pr in problems:

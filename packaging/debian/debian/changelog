@@ -1,3 +1,21 @@
+material-grub (1.2.0) unstable; urgency=medium
+
+  * The material-grub command is replaced by `material-boot grub`; the editor is the core's.
+
+ -- LucaCraft89 <noreply@users.noreply.github.com>  Sat, 28 Nov 2026 12:00:00 +0000
+
+material-grub (1.1.0) unstable; urgency=medium
+
+  * Release 1.1.0.
+
+ -- LucaCraft89 <noreply@users.noreply.github.com>  Fri, 27 Nov 2026 20:14:47 +0000
+
+material-grub (1.0.0) unstable; urgency=medium
+
+  * Release 1.0.0.
+
+ -- LucaCraft89 <noreply@users.noreply.github.com>  Tue, 24 Nov 2026 07:47:02 +0000
+
 material-grub (0.7.1) unstable; urgency=medium
 
   * Release 0.7.1.

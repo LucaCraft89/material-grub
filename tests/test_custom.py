@@ -182,6 +182,55 @@ class Custom(unittest.TestCase):
         real = self.Image.open(out2 / "machine-logo.png").convert("RGBA").tobytes()
         self.assertNotEqual(real, penguin)
 
+    @unittest.skipIf(os.geteuid() == 0, "the core ignores $MG_LOGO_FILE as root, by design: run as a normal user")
+    def test_a_logo_of_your_own_is_the_cookies_logo(self):
+        """LOGO_FILE names the logo the editor installed: it comes before the firmware's, drawn as LOGO_STYLE says; a broken file leaves the firmware's."""
+        own = self.d / "own.png"
+        im = self.Image.new("RGBA", (200, 100), (0, 0, 0, 0))
+        im.paste((220, 30, 30, 255), (20, 10, 180, 90))
+        im.save(own)
+        conf = self.d / "own.conf"
+        results = {}
+        for name, text, src in (
+            ("sil", "LOGO_FILE=/var/lib/material-boot/logo.png\n", own),
+            ("col", "LOGO_FILE=/var/lib/material-boot/logo.png\nLOGO_STYLE=colour\n", own),
+            ("none", "", own),
+        ):
+            conf.write_text(text)
+            out = self.d / f"theme-own-{name}"
+            subprocess.run(
+                [sys.executable, BIN / "material-grub-assemble", "--mode", "1920x1080", "--pkg", PKG, "--out", out],
+                check=True,
+                capture_output=True,
+                env=dict(os.environ, MG_BGRT_IMAGE="/nonexistent/bgrt", MATERIAL_CONF=str(conf), MG_LOGO_FILE=str(src)),
+            )
+            results[name] = self.Image.open(out / "machine-logo.png").convert("RGBA")
+        size = int((PKG / "res/1920x1080/logo_size").read_text())
+        for r in results.values():
+            self.assertEqual(r.size, (size, size))
+        red = lambda im: [p for p in (im.getpixel((size // 2, size // 2)),) if p[3] > 250]  # noqa: E731
+        self.assertEqual(red(results["col"])[0][:3], (220, 30, 30), "full colour keeps the picture's colour")
+        self.assertEqual(red(results["sil"])[0][:3], (0x14, 0x14, 0x18), "a silhouette is the dark ink")
+        self.assertNotEqual(
+            results["none"].tobytes(), results["sil"].tobytes(), "without LOGO_FILE the penguin is drawn"
+        )
+        # a broken file: the build goes on with the firmware's logo
+        (self.d / "bad.png").write_bytes(b"not a picture")
+        conf.write_text("LOGO_FILE=/var/lib/material-boot/logo.png\n")
+        out = self.d / "theme-own-bad"
+        subprocess.run(
+            [sys.executable, BIN / "material-grub-assemble", "--mode", "1920x1080", "--pkg", PKG, "--out", out],
+            check=True,
+            capture_output=True,
+            env=dict(
+                os.environ,
+                MG_BGRT_IMAGE="/nonexistent/bgrt",
+                MATERIAL_CONF=str(conf),
+                MG_LOGO_FILE=str(self.d / "bad.png"),
+            ),
+        )
+        self.assertEqual(self.Image.open(out / "machine-logo.png").convert("RGBA").tobytes(), results["none"].tobytes())
+
     def test_other_styles_still_render(self):
         for style in ("clean", "list", "split"):
             self.bake({"entries": [{"match": {"key": "fedora"}, "color": "#2E7D32", "name": "Mine"}]}, style=style)

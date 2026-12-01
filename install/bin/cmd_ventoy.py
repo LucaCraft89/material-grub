@@ -3,7 +3,7 @@
  - renders the scenes of the chosen STYLE (rail | clean | list) like config time does on a PC, writes /ventoy/themes/material_WxH/
  - merges `theme` and `menu_class` into /ventoy/ventoy.json (backup kept, user entries stay first, --uninstall removes only what this tool added)
 usage: material-grub-ventoy STICK [--pkg DIR] [--res WxH[,WxH...]] [--gfxmode MODE] [--conf FILE] [--logo FILE] [--uninstall]
-The first --res is the screen mode Ventoy starts in (gfxmode); with several, Ventoy switches to the matching theme when the resolution is changed (F5 Tools). `--gfxmode max` is accepted but did not work in QEMU/OVMF (broken display).
+Without --res (or with `--res auto`) the theme is written for the common screen sizes and this computer's own, and Ventoy starts in the display's preferred mode (`auto`) and uses the theme that fits it. With --res WxH,... the first is the screen mode Ventoy starts in (gfxmode); with several, Ventoy switches to the matching theme when the resolution is changed (F5 Tools). `--gfxmode max` is accepted but did not work in QEMU/OVMF (broken display).
 STICK is the mount point of the Ventoy data partition. Options come from STICK/ventoy/material-grub.conf (same keys as /etc/material-grub.conf)."""
 
 import json
@@ -16,6 +16,7 @@ from pathlib import Path
 
 import mgoverrides
 import mgrub
+import mgtheme
 
 
 def arg(n, d=None):
@@ -66,6 +67,7 @@ HINTS = [
 THEMES = "ventoy/themes"
 STATE = "ventoy/material-grub-state.json"
 OVERRIDES = "ventoy/material-grub-overrides.json"  # the stick's own overrides.json (same format; match "title" = text of the file name)
+LOGOFILE = "ventoy/material-grub-logo.png"  # a logo of your own for the cookie (the editor writes it; used when the stick's conf has LOGO_FILE set)
 ICONS = "ventoy/material-grub-icons"  # pictures the overrides on the stick point to
 
 
@@ -372,6 +374,25 @@ def logo_png(path, size, src=None):
     out.save(path)
 
 
+def custom_logo_of(stick, conf, size):
+    """The logo of your own (the stick's ventoy/material-grub-logo.png, when LOGO_FILE is set in its conf) drawn as LOGO_STYLE says, or None: the Ventoy logo then."""
+    own = stick / LOGOFILE
+    if not conf.get("LOGO_FILE") or not own.is_file():
+        return None
+    try:
+        import mgscenes
+
+        return mgscenes.machine_logo(
+            None,
+            size,
+            fallback=False,
+            custom_only=True,
+            conf={"LOGO_FILE": str(own), "LOGO_STYLE": conf.get("LOGO_STYLE", "silhouette")},
+        )
+    except Exception:  # a broken picture must not stop the theme: the Ventoy logo is used
+        return None
+
+
 def load_json(p):
     try:
         return json.loads(Path(p).read_text() or "{}")
@@ -413,6 +434,65 @@ LOGOS = {}  # full-colour logos of catalog entries that have their own (PNLug)
 entries = []
 
 
+AUTO_SIZES = (
+    "1920x1080",
+    "1280x720",
+    "2560x1440",
+    "3840x2160",
+)  # 1080p first: it is the theme Ventoy uses when none of the others fits
+
+
+def auto_res(avail, native=None):
+    """The sizes of `--res auto` (the default): the common screen sizes and, when this computer's own size can be told, that too. The stick is used on screens that
+    are not known when it is themed, so it carries a theme for each common size and Ventoy picks the one that fits the display it booted on (resolution_fit)
+    with GRUB's own `auto` mode, which is the display's preferred one."""
+    out = [r for r in AUTO_SIZES if r in avail]
+    if native:
+        n = f"{native[0]}x{native[1]}"
+        if n not in out:
+            out.append(n)
+    return out or avail[:1]
+
+
+def default_res(avail):
+    return auto_res(avail, mgtheme.native_mode())
+
+
+def bundle_dir(res, avail, tmp):
+    """The bundle of one screen size: the built-in one, or (any other WxH) one written for exactly that size from the closest built-in one's fonts, pictures and
+    scene set, the way config time does it for GRUB (install/bin/mgtheme.py)."""
+    built = PKG / "res" / res
+    if built.is_dir():
+        return built
+    w, h = mgtheme.parse_mode(res)
+    src = PKG / "res" / mgrub.snap(res, avail)
+    d = Path(tmp) / res
+    shutil.copytree(src, d)
+    fs, rs = (
+        int(x)
+        for x in (
+            re.search(r"MG-Label Regular (\d+)", (src / "theme.txt").read_text())[1],
+            re.search(r"MG-Raw Regular (\d+)", (src / "theme.txt").read_text())[1],
+        )
+    )
+    light = (PKG / "scheme.txt").read_text().strip() == "light" if (PKG / "scheme.txt").exists() else False
+    aspect = (src / "aspect").read_text().strip()
+    (d / "theme.txt").write_text(
+        mgtheme.theme_text(
+            w,
+            h,
+            wds=mgtheme.ASPECTS[aspect.split("@")[0]],
+            light=light,
+            aspect=aspect,
+            fs=fs,
+            rs=rs,
+            bh=max(8, round(14 * int(src.name.split("x")[1]) / 1080)),
+        )
+    )
+    (d / "logo_size").write_text(str(round(120 * h / 1080)))
+    return d
+
+
 def main():
     global PKG, state, state_path, stick, vj_path
     stick = Path(sys.argv[1]) if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else None
@@ -441,10 +521,16 @@ def main():
     rules = mgrub.load_rules(PKG)
     classes = json.loads((PKG / "classes.json").read_text())
     avail = sorted(p.name for p in (PKG / "res").iterdir())
-    resl = [r for r in (arg("--res") or "").split(",") if r] or avail[:1]
+    res_arg = arg("--res") or "auto"
+    resl = default_res(avail) if res_arg == "auto" else [r for r in res_arg.split(",") if r] or default_res(avail)
+    auto_mode = res_arg == "auto"
     for r in resl:
-        if r not in avail:
-            sys.exit(f"material-grub-ventoy: resolution {r} is not in the package (has: {', '.join(avail)})")
+        if r != "basic" and mgtheme.parse_mode(r) is None:
+            sys.exit(
+                f"material-grub-ventoy: '{r}' is not a screen size (use WxH, for example 1366x768, or `basic` for the theme that fits any screen)"
+            )
+    basic_only = resl == ["basic"]
+    size_tmp = tempfile.mkdtemp(prefix="mg-ventoy-sizes-")
     dynamic = (
         conf["MODE"] == "dynamic"
     )  # dynamic: nothing depends on the files on the stick (generic rules, one scene per distro); snapshot: scenes are rendered for the files that are there now
@@ -505,12 +591,37 @@ def main():
         f"material-grub-ventoy: mode {conf['MODE']}, {len(entries)} images, {len(keys)} distros, style {style}, resolutions {', '.join(resl)}"
     )
     theme_dirs, theme_files, fonts, menu_class = [], [], [], []
+    custom_done = []  # the customised files drawn into a scene (none for the basic theme)
     for res in resl:
-        rdir = PKG / "res" / res
-        aspect = (rdir / "aspect").read_text().strip()
         rel_dir = f"{THEMES}/material_{res}"
         out = stick / rel_dir
         tmp = out.with_name(out.name + ".new")
+        if (
+            res == "basic"
+        ):  # no pictures, no pixel sizes: a plain list that fits any screen (the way out when a size keeps going wrong)
+            rdir = PKG / "res" / ("1920x1080" if "1920x1080" in avail else avail[0])
+            shutil.rmtree(tmp, ignore_errors=True)
+            (tmp / "icons").mkdir(parents=True)
+            for f in rdir.iterdir():
+                if f.name not in ("logo_size", "aspect", "theme.txt"):
+                    shutil.copy(f, tmp / f.name)
+            txt = (rdir / "theme.txt").read_text()
+            fs, rs = int(re.search(r"MG-Label Regular (\d+)", txt)[1]), int(re.search(r"MG-Raw Regular (\d+)", txt)[1])
+            light_b = (PKG / "scheme.txt").read_text().strip() == "light" if (PKG / "scheme.txt").exists() else False
+            (tmp / "theme.txt").write_text(
+                mgrub.apply_conf_to_theme(
+                    mgtheme.basic_theme_text(light_b, fs, rs, max(8, round(14 * int(rdir.name.split("x")[1]) / 1080))),
+                    dict(conf, STYLE="rail"),
+                )
+            )
+            shutil.rmtree(out, ignore_errors=True)
+            os.replace(tmp, out)
+            theme_dirs.append(rel_dir)
+            theme_files.append(f"/{rel_dir}/theme.txt")
+            fonts += [f"/{rel_dir}/{p.name}" for p in sorted(out.glob("*.pf2"))]
+            continue
+        rdir = bundle_dir(res, avail, size_tmp)
+        aspect = (rdir / "aspect").read_text().strip()
         shutil.rmtree(tmp, ignore_errors=True)
         (tmp / "icons").mkdir(parents=True)
         for f in rdir.iterdir():
@@ -553,7 +664,12 @@ def main():
                 shutil.copy(cand, tmp / "unicode.pf2")
                 break
         if conf["LOGO"] == "on" and conf["COOKIE"] == "on":
-            logo_png(tmp / "machine-logo.png", int((rdir / "logo_size").read_text().strip()), arg("--logo"))
+            logo_px = int((rdir / "logo_size").read_text().strip())
+            own = custom_logo_of(stick, conf, logo_px)
+            if own is not None:
+                own.save(tmp / "machine-logo.png")
+            else:
+                logo_png(tmp / "machine-logo.png", logo_px, arg("--logo"))
         bgs = sorted((PKG / "scenes" / aspect / "bg").glob("*.png"))
         R = mgscenes.Renderer(PKG, Image.open(bgs[0]).height)
         R.hint_labels = HINTS
@@ -676,11 +792,15 @@ def main():
                 im.save(tmp / "icons" / f"{e['class']}.png")
         shutil.rmtree(tmp / "_hero", ignore_errors=True)
         shutil.rmtree(ov_tmp, ignore_errors=True)
+        th.write_text(
+            mgtheme.anchor_centre(th.read_text(), rw, rh)
+        )  # last: every position relative to the centre, so a screen mode that is not the one asked for leaves the theme centred, not in a corner
         shutil.rmtree(out, ignore_errors=True)
         os.replace(tmp, out)
         theme_dirs.append(rel_dir)
         theme_files.append(f"/{rel_dir}/theme.txt")
         fonts += [f"/{rel_dir}/{p.name}" for p in sorted(out.glob("*.pf2"))]
+    shutil.rmtree(size_tmp, ignore_errors=True)
     bak = vj_path.with_name("ventoy.json.material-grub.bak")
     if vj_path.exists() and not bak.exists():
         shutil.copy(vj_path, bak)
@@ -710,6 +830,11 @@ def main():
             print(f"material-grub-ventoy: warning: no unique key for {name}; it keeps the generic scene")
             continue
         menu_class.append({"key": key, "class": e["class"] if per_entry else f"mg_{e['key']}"})
+    if basic_only:
+        menu_class, menu_alias = (
+            [],
+            [],
+        )  # the basic theme draws no scene pictures: there is nothing for a class to point at
     seen = set()
     menu_class = [m for m in menu_class if not (m["key"] in seen or seen.add(m["key"]))]
     vj["menu_class"] = user_mc + menu_class  # the user's own rules come first and win
@@ -729,7 +854,7 @@ def main():
     th.update(
         {
             "file": theme_files[0] if len(theme_files) == 1 else theme_files,
-            "gfxmode": arg("--gfxmode") or resl[0],
+            "gfxmode": arg("--gfxmode") or ("auto" if auto_mode or resl[0] == "basic" else resl[0]),
             "fonts": fonts,
         }
     )
