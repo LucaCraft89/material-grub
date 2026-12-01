@@ -21,29 +21,35 @@ sectioned icon rail keeps you oriented. All text is set in [Google Sans Flex](ht
 
 ## Getting started
 
-**On your computer's GRUB** (Linux with GRUB 2; about 2 to 4 minutes):
+**On your computer's GRUB** (Linux with GRUB 2; about 2 to 4 minutes). This is the Material Boot installer: it downloads the latest release, checks its checksum and starts a screen where you pick the look. Add `--with plymouth` to get the matching boot splash too.
 
 ```sh
+curl -fsSL https://lucacraft89.github.io/material-boot-core/install.sh | bash
+```
+
+Reboot and the new menu is there. Want another look later? `material-boot ui` (the editor, in your browser) or `sudo material-boot grub apply` after editing `/etc/material-grub.conf`. Want it gone? `sudo material-boot core install --uninstall --only grub` or, from a checkout, `sudo ./install.sh --uninstall` (your original GRUB files are backed up in `/var/backups/material-grub`). Keep a live USB around the first time, since this edits your bootloader configuration.
+
+<details>
+<summary>From a checkout of this repository</summary>
+
+Material GRUB shares its code with the other Material Boot parts, in **[material-boot-core](https://github.com/LucaCraft89/material-boot-core)**, and the installer refuses to go on without it and says so. Install the core first (Python 3.9+, Pillow and `rsvg-convert` are needed, as for the theme itself):
+
+```sh
+git clone https://github.com/LucaCraft89/material-boot-core.git
+sudo sh material-boot-core/packaging/common/install-tree.sh material-boot-core /     # lays the core out like its package does
+sudo material-boot core install --from-package --only core --yes                      # builds its shared data on this machine
 git clone https://github.com/LucaCraft89/material-grub.git
 cd material-grub
 sudo ./install.sh          # asks for style, colour scheme and resolution; Enter keeps the defaults
 ```
 
-> **Material GRUB needs [material-boot-core](https://github.com/LucaCraft89/material-boot-core)**, the code it shares with the other Material Boot parts (Material Plymouth, ...). The installer refuses to go on without it and says so. Packages and the Material Boot bundle bring it along once they are released; until then, install it first (Python 3.9+, Pillow and `rsvg-convert` are needed, as for the theme itself):
->
-> ```sh
-> git clone https://github.com/LucaCraft89/material-boot-core.git
-> sudo sh material-boot-core/packaging/common/install-tree.sh material-boot-core /     # lays the core out like its package does
-> sudo material-boot core install --from-package --only core --yes                      # builds its shared data on this machine
-> ```
-
-Reboot and the new menu is there. Want another look later? `sudo ./install.sh --style split --scheme light`. Want it gone? `sudo ./install.sh --uninstall` (your original GRUB files are backed up in `/var/backups/material-grub`). Keep a live USB around the first time, since this edits your bootloader configuration.
+</details>
 
 **On a Ventoy USB stick** (no root, nothing on your computer changes):
 
+Easiest in the editor: `material-boot ui`, then the **Ventoy** page. Pick the stick, change the look and see the real Ventoy screen of the selected image before anything is written. Or in a terminal, from a checkout of this repository:
+
 ```sh
-git clone https://github.com/LucaCraft89/material-grub.git
-cd material-grub
 ./install.sh --ventoy      # pick the stick, then style and scheme
 ```
 
@@ -95,7 +101,7 @@ One colour for the whole theme, or a colour, name, icon and position per entry, 
 sudo ./install.sh --seed '#7E57C2'      # one seed colour for every entry (the TUI offers 32 preset colours)
 ```
 
-The **editor** (`material-boot ui`, part of material-boot-core) does all of it with a live preview, drag and drop and Ventoy support, in a Material 3 Expressive web UI that opens in your browser. It is a separate package (`material-grub-gui`, or `sudo ./install.sh --with-gui` from a checkout) and is never installed by default: **[docs/gui.md](docs/gui.md)**, [docs/customising.md](docs/customising.md).
+The **editor** (`material-boot ui`, part of material-boot-core) does all of it with a live preview, drag and drop and Ventoy support, in a Material 3 Expressive web UI that opens in your browser. The Material Boot installer puts it in place on a machine with a graphical session: **[docs/gui.md](docs/gui.md)**, [docs/customising.md](docs/customising.md).
 
 <img src="docs/screenshots/gui/entries.png" alt="The GUI: entries, per-entry editor and live preview">
 
