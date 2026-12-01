@@ -238,9 +238,26 @@ def run_gui(work):
     Image.new("RGBA", (96, 96), (30, 160, 30, 255)).save(picture)
     tmp = work / "guistate"
     (tmp / "state").mkdir(parents=True)
+    (
+        tmp / "plugins"
+    ).mkdir()  # the editor shows GRUB's pages (Style, Entries, Ventoy) only when the GRUB part is registered, as an installed one is
+    (tmp / "plugins/grub.json").write_text(
+        json.dumps(
+            {
+                "manifest": 2,
+                "name": "grub",
+                "title": "GRUB",
+                "version": "0.9.9",
+                "core_api": 2,
+                "entry": str(tmp / "g.py"),
+            }
+        )
+    )
+    (tmp / "g.py").write_text("def main(argv, core):\n    return 0\n")
     os.environ.update(
         {
             "MATERIAL_PKG": str(PKG),
+            "MATERIAL_PLUGIN_PATH": str(tmp / "plugins"),
             "MATERIAL_GRUB_PKG": str(PKG),  # the editor draws the stick with GRUB's built package
             "MATERIAL_GRUB_MODULES": str(ROOT / "install/bin"),
             "MATERIAL_STATE_DIR": str(tmp / "state"),
