@@ -26,7 +26,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 
 # --help needs no Python
 for a in "$@"; do
-  case $a in -h|--help) sed -n 2,22p "$0" | sed 's/^# \{0,1\}//'; exit 0;; esac
+  case $a in -h|--help) sed -n 2,21p "$0" | sed 's/^# \{0,1\}//'; exit 0;; esac
 done
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
