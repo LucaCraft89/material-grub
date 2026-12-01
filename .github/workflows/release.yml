@@ -1,11 +1,11 @@
 name: Release
-# Creates the tag and the GitHub Release for one commit, by hand (workflow_dispatch). It refuses a commit that is not on release/0.8.0,
+# Creates the tag and the GitHub Release for one commit, by hand (workflow_dispatch). It refuses a commit that is not on main,
 # a version that is not the one the repository says it is, and a tag that already exists. The tag is annotated.
 on:
   workflow_dispatch:
     inputs:
       sha:
-        description: "Commit to release (full SHA, on release/0.8.0)"
+        description: "Commit to release (full SHA, on main)"
         required: false
         default: ""
       version:
@@ -57,8 +57,8 @@ jobs:
           [ -n "$SHA" ] || { echo "sha is required"; exit 1; }
           [ -z "$NOTES" ] || [ -f "$NOTES" ] || { echo "no such notes file in $SHA: $NOTES"; exit 1; }
           [ "$(git rev-parse HEAD)" = "$SHA" ] || { echo "give the full SHA"; exit 1; }
-          git fetch -q origin release/0.8.0
-          git merge-base --is-ancestor "$SHA" origin/release/0.8.0 || { echo "$SHA is not on release/0.8.0"; exit 1; }
+          git fetch -q origin main
+          git merge-base --is-ancestor "$SHA" origin/main || { echo "$SHA is not on main"; exit 1; }
           have=$(cat VERSION)
           [ "$have" = "$VERSION" ] || { echo "the repository says $have, not $VERSION"; exit 1; }
           if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then echo "v$VERSION exists already"; exit 1; fi
