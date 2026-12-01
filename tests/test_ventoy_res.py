@@ -5,9 +5,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "install" / "bin"))
-import mgcore  # noqa: E402,F401  (puts the core on sys.path)
-
 import cmd_ventoy  # noqa: E402
+import mgcore  # noqa: E402,F401  (puts the core on sys.path)
 
 AVAIL = ["1280x720", "1920x1080", "1920x1200", "2560x1440", "3840x2160"]
 

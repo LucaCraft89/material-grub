@@ -143,7 +143,9 @@ def hook_detect(ctx):
 def hook_plan(ctx):
     """What a run would do: the engine's own dry run (it builds in a scratch directory and writes nothing to the system)."""
     rc, lines = _capture(ctx, engine_args(ctx, "--dry-run"))
-    if rc and os.geteuid() != 0:  # the grub.cfg diff needs root (grub-mkconfig probes the disks): say so, do not fail the whole plan
+    if (
+        rc and os.geteuid() != 0
+    ):  # the grub.cfg diff needs root (grub-mkconfig probes the disks): say so, do not fail the whole plan
         return [
             "what it would write: the theme in /usr/share/material-grub, its assembled copy under the GRUB themes directory, the service and the "
             "post-process script, a backup of your GRUB files (first run only), GRUB_GFXMODE in /etc/default/grub and a regenerated grub.cfg",

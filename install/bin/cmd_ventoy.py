@@ -383,7 +383,11 @@ def custom_logo_of(stick, conf, size):
         import mgscenes
 
         return mgscenes.machine_logo(
-            None, size, fallback=False, custom_only=True, conf={"LOGO_FILE": str(own), "LOGO_STYLE": conf.get("LOGO_STYLE", "silhouette")}
+            None,
+            size,
+            fallback=False,
+            custom_only=True,
+            conf={"LOGO_FILE": str(own), "LOGO_STYLE": conf.get("LOGO_STYLE", "silhouette")},
         )
     except Exception:  # a broken picture must not stop the theme: the Ventoy logo is used
         return None
@@ -430,7 +434,12 @@ LOGOS = {}  # full-colour logos of catalog entries that have their own (PNLug)
 entries = []
 
 
-AUTO_SIZES = ("1920x1080", "1280x720", "2560x1440", "3840x2160")  # 1080p first: it is the theme Ventoy uses when none of the others fits
+AUTO_SIZES = (
+    "1920x1080",
+    "1280x720",
+    "2560x1440",
+    "3840x2160",
+)  # 1080p first: it is the theme Ventoy uses when none of the others fits
 
 
 def auto_res(avail, native=None):

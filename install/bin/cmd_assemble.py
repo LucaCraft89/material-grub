@@ -132,7 +132,12 @@ def main():
         for n in names:
             shutil.copyfile(src, tmp / "icons" / f"{n}.png")
     logo_px = round(120 * h / 1080)  # the firmware logo in the top-right cookie, sized for this screen
-    if conf["LOGO"] == "on" and conf["COOKIE"] == "on" and not basic and custom_logo(tmp / "machine-logo.png", conf, logo_px):
+    if (
+        conf["LOGO"] == "on"
+        and conf["COOKIE"] == "on"
+        and not basic
+        and custom_logo(tmp / "machine-logo.png", conf, logo_px)
+    ):
         pass  # a logo of your own (LOGO_FILE) is the cookie's logo
     elif conf["LOGO"] == "on" and conf["COOKIE"] == "on" and not basic:
         subprocess.run(

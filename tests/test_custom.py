@@ -211,7 +211,9 @@ class Custom(unittest.TestCase):
         red = lambda im: [p for p in (im.getpixel((size // 2, size // 2)),) if p[3] > 250]  # noqa: E731
         self.assertEqual(red(results["col"])[0][:3], (220, 30, 30), "full colour keeps the picture's colour")
         self.assertEqual(red(results["sil"])[0][:3], (0x14, 0x14, 0x18), "a silhouette is the dark ink")
-        self.assertNotEqual(results["none"].tobytes(), results["sil"].tobytes(), "without LOGO_FILE the penguin is drawn")
+        self.assertNotEqual(
+            results["none"].tobytes(), results["sil"].tobytes(), "without LOGO_FILE the penguin is drawn"
+        )
         # a broken file: the build goes on with the firmware's logo
         (self.d / "bad.png").write_bytes(b"not a picture")
         conf.write_text("LOGO_FILE=/var/lib/material-boot/logo.png\n")
@@ -220,7 +222,12 @@ class Custom(unittest.TestCase):
             [sys.executable, BIN / "material-grub-assemble", "--mode", "1920x1080", "--pkg", PKG, "--out", out],
             check=True,
             capture_output=True,
-            env=dict(os.environ, MG_BGRT_IMAGE="/nonexistent/bgrt", MATERIAL_CONF=str(conf), MG_LOGO_FILE=str(self.d / "bad.png")),
+            env=dict(
+                os.environ,
+                MG_BGRT_IMAGE="/nonexistent/bgrt",
+                MATERIAL_CONF=str(conf),
+                MG_LOGO_FILE=str(self.d / "bad.png"),
+            ),
         )
         self.assertEqual(self.Image.open(out / "machine-logo.png").convert("RGBA").tobytes(), results["none"].tobytes())
 

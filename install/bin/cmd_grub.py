@@ -32,6 +32,7 @@ def say(msg=""):
 
 def elevate(argv, paths=()):
     """Re-run `material-boot grub ...` as root through sudo when something it writes is not writable by us."""
+    import mgcore  # noqa: F401  (puts the core on sys.path: an installed one, or the checkout next to this part)
     from material_boot import cli
 
     return cli.elevate(["grub", *argv], paths)

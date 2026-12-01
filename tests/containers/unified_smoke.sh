@@ -51,7 +51,7 @@ snap > /tmp/B.sum
 if cmp -s /tmp/A.sum /tmp/B.sum; then say "SAME FILES as install.sh"; else say "DIFFERENT FILES from install.sh"; diff /tmp/A.sum /tmp/B.sum | head -30 | tee -a $R; diff /tmp/conf.A /etc/material-grub.conf | tee -a $R; exit 1; fi
 grep -q '"grub"' /var/lib/material-grub/state.json && say "state record names grub" || { say "state record does not name grub"; cat /var/lib/material-grub/state.json | tee -a $R; exit 1; }
 $MB core parts | grep -q "grub .*ok" && say "material-boot core parts lists grub as usable" || { say "grub is not a usable part:"; $MB core parts | tee -a $R; exit 1; }
-$MB grub version 2>&1 | grep -q "material-grub" && say "material-boot grub version: ok" || { say "material-boot grub version FAILED"; exit 1; }
+$MB version 2>&1 | grep -q "^material-boot " && say "material-boot version: ok" || { say "material-boot version FAILED"; exit 1; }
 $MB core doctor > /tmp/doctor.txt 2>&1 && say "core doctor: ok" || { say "core doctor FAILED"; cat /tmp/doctor.txt | tee -a $R; exit 1; }
 material-boot grub doctor > /tmp/doctor2.txt 2>&1 && say "material-boot grub doctor: ok" || { say "material-boot grub doctor FAILED"; cat /tmp/doctor2.txt | tee -a $R; exit 1; }
 
