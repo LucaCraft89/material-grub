@@ -1,7 +1,10 @@
 """Unit tests for the Ventoy target (no Ventoy, no QEMU): menu_class key selection, name matching, a full run on a fake stick, idempotency and uninstall.
 usage: python3 tests/test_ventoy.py   (the run on a fake stick is skipped when dist/material-grub is not built)"""
 
+import contextlib
+import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -16,7 +19,7 @@ PKG = ROOT / "dist/material-grub"
 TOOL = ROOT / "install/bin/material-grub-ventoy"
 
 sys.path.insert(0, str(ROOT / "install/bin"))
-from cmd_ventoy import dynamic_rules, key_of, pick_key
+from cmd_ventoy import dynamic_rules, key_of, load_json, pick_key, save_json, write_atomic
 
 
 class Keys(unittest.TestCase):
@@ -314,6 +317,147 @@ class DynamicStick(unittest.TestCase):
 
 
 @unittest.skipUnless((PKG / "res").is_dir() and (PKG / "res/1920x1080").is_dir(), "no built 1920x1080 package")
+class DamagedJson(unittest.TestCase):
+    """A ventoy.json that is not valid JSON (a tail left over from an interrupted write, two objects, hand-typed text) must never stop the installer."""
+
+    DOC = {"control": [{"VTOY_DEFAULT_MENU_MODE": "1"}], "menu_class": [{"key": "mine", "class": "x"}]}
+
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp())
+        self.p = self.d / "ventoy.json"
+
+    def tearDown(self):
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def load(self, text):
+        self.p.write_text(text)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            data = load_json(self.p)
+        return data, out.getvalue(), sorted(self.d.glob("ventoy.json.damaged-*"))
+
+    def test_normal_file_is_untouched(self):
+        data, out, baks = self.load(json.dumps(self.DOC, indent=1))
+        self.assertEqual(data, self.DOC)
+        self.assertEqual((out, baks), ("", []))
+
+    def test_missing_and_empty_are_empty(self):
+        self.assertEqual(load_json(self.p), {})
+        for text in ("", "  \n"):
+            data, out, baks = self.load(text)
+            self.assertEqual((data, out, baks), ({}, "", []))
+
+    def test_stray_closing_braces_after_the_document(self):
+        # the user's real file: Ventoy's documentation example with a stray `}` at the end (Ventoy's own parser accepts it)
+        doc = {
+            "control": [{"VTOY_DEFAULT_MENU_MODE": "1"}, {"VTOY_FILT_DOT_UNDERSCORE_FILE": "1"}],
+            "theme": {"file": "/ventoy/themes/old/theme.txt", "gfxmode": "1920x1080"},
+            "menu_alias": [{"image": "/ISO/win10.iso", "alias": "我的 Windows 10 系统"}],
+            "menu_class": [{"key": "Win", "class": "windows"}],
+        }
+        damaged = json.dumps(doc, indent=4, ensure_ascii=False) + "\n\n\n    \n    }\n\n\n}\n"
+        data, out, baks = self.load(damaged)
+        self.assertEqual(data, doc)
+        self.assertEqual(baks[0].read_text(), damaged)
+        self.assertIn("ignored", out)
+        self.assertIn("trailing characters", out)
+        self.assertEqual(out.count("\n"), 1)
+
+    def test_fixture_with_a_stray_brace(self):
+        # tests/fixtures/ventoy-trailing-brace.json: a ventoy.json as a user reported it (Ventoy's documentation example with one `}` too many at the end).
+        # Ventoy's own parser accepts it, strict JSON does not. Names and paths are made up.
+        fx = ROOT / "tests/fixtures/ventoy-trailing-brace.json"
+        with self.assertRaises(json.JSONDecodeError):
+            json.loads(fx.read_text())
+        data, out, baks = self.load(fx.read_text())
+        self.assertEqual(data["menu_alias"][1]["alias"], "我的 Windows 10 系统")
+        self.assertEqual(set(data), {"control", "theme", "menu_alias", "menu_class"})
+        self.assertIn("ignored", out)
+
+    def test_trailing_data_keeps_the_first_document_and_a_backup(self):
+        whole = json.dumps(self.DOC, indent=1) + "\n"
+        damaged = whole + whole[len(whole) // 2 :]  # a shorter document written over a longer one leaves its tail
+        data, out, baks = self.load(damaged)
+        self.assertEqual(data, self.DOC)
+        self.assertEqual(len(baks), 1)
+        self.assertEqual(baks[0].read_text(), damaged)
+        self.assertEqual(out.count("\n"), 1)
+        self.assertIn("extra data", out)
+        self.assertIn(str(baks[0]), out)
+
+    def test_second_concatenated_object(self):
+        damaged = json.dumps(self.DOC) + "\n" + json.dumps({"theme": {"file": "/a"}})
+        data, out, baks = self.load(damaged)
+        self.assertEqual(data, self.DOC)
+        self.assertEqual(baks[0].read_text(), damaged)
+
+    def test_garbage_is_backed_up_and_treated_as_empty(self):
+        data, out, baks = self.load("this is not json {")
+        self.assertEqual(data, {})
+        self.assertEqual(baks[0].read_text(), "this is not json {")
+        self.assertIn("could not be read", out)
+        self.assertEqual(out.count("\n"), 1)
+
+    def test_binary_garbage_does_not_raise(self):
+        self.p.write_bytes(b"\xff\xfe\x00\x80")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(load_json(self.p), {})
+        self.assertEqual(len(list(self.d.glob("ventoy.json.damaged-*"))), 1)
+
+    def test_not_an_object_is_backed_up(self):
+        data, out, baks = self.load("[1, 2]")
+        self.assertEqual(data, {})
+        self.assertEqual(len(baks), 1)
+
+    def test_backups_never_overwrite_each_other(self):
+        for _ in range(3):
+            self.load("garbage")
+        self.assertEqual(len(list(self.d.glob("ventoy.json.damaged-*"))), 3)
+
+
+class AtomicWrite(unittest.TestCase):
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp())
+        self.p = self.d / "ventoy.json"
+
+    def tearDown(self):
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def test_shorter_replaces_longer_completely(self):
+        save_json(self.p, {"a": "x" * 5000})
+        save_json(self.p, {"a": 1})
+        self.assertEqual(json.loads(self.p.read_text()), {"a": 1})
+        self.assertEqual(os.listdir(self.d), ["ventoy.json"])  # no temp file left behind
+
+    def test_the_target_is_replaced_not_rewritten_in_place(self):
+        self.p.write_text("old")
+        inode = self.p.stat().st_ino
+        write_atomic(self.p, "new")
+        self.assertNotEqual(self.p.stat().st_ino, inode)
+
+    def test_a_failure_leaves_the_old_file_and_no_temp_file(self):
+        self.p.write_text("old")
+        real = os.replace
+
+        def boom(*a):
+            raise OSError("disk full")
+
+        os.replace = boom
+        try:
+            with self.assertRaises(OSError):
+                write_atomic(self.p, "new")
+        finally:
+            os.replace = real
+        self.assertEqual(self.p.read_text(), "old")
+        self.assertEqual(os.listdir(self.d), ["ventoy.json"])
+
+    def test_the_mode_of_the_old_file_is_kept(self):
+        self.p.write_text("old")
+        os.chmod(self.p, 0o640)
+        write_atomic(self.p, "new")
+        self.assertEqual(self.p.stat().st_mode & 0o777, 0o640)
+
+
 class Stick(unittest.TestCase):
     def setUp(self):
         self.d = Path(tempfile.mkdtemp())
@@ -337,6 +481,23 @@ class Stick(unittest.TestCase):
             text=True,
             check=True,
         )
+
+    def test_damaged_ventoy_json_does_not_stop_the_install(self):
+        whole = self.vj.read_text()
+        self.vj.write_text(whole + "\n\n    }\n\n}\n")
+        r = self.run_tool()
+        self.assertIn("extra data", r.stdout)
+        self.assertEqual(len(list((self.d / "ventoy").glob("ventoy.json.damaged-*"))), 1)
+        j = json.loads(self.vj.read_text())
+        self.assertEqual(j["control"], [{"VTOY_DEFAULT_MENU_MODE": "1"}])
+        self.assertEqual(j["menu_class"][0], {"key": "mine", "class": "x"})
+        self.assertIn("theme", j)
+
+    def test_a_size_named_twice_is_themed_once(self):
+        r = self.run_tool(res="1920x1080,1280x720,1920x1080")
+        self.assertIn("resolutions 1920x1080, 1280x720\n", r.stdout)
+        files = json.loads(self.vj.read_text())["theme"]["file"]
+        self.assertEqual(files, sorted(set(files), key=files.index))
 
     def test_exact_size_for_an_unusual_screen(self):
         self.run_tool(res="1366x768,1920x1080")

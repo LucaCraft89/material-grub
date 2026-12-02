@@ -1,0 +1,37 @@
+{
+    "control": [
+        {
+            "VTOY_DEFAULT_MENU_MODE": "1"
+        },
+        {
+            "VTOY_FILT_DOT_UNDERSCORE_FILE": "1"
+        }
+    ],
+    "theme": {
+        "file": "/ventoy/themes/example/theme.txt",
+        "gfxmode": "1920x1080"
+    },
+    "menu_alias": [
+        {
+            "image": "/ISO/example-linux.iso",
+            "alias": "Example Linux"
+        },
+        {
+            "image": "/ISO/win10.iso",
+            "alias": "我的 Windows 10 系统"
+        }
+    ],
+    "menu_class": [
+        {
+            "key": "Win",
+            "class": "windows"
+        }
+    ]
+}
+
+
+    
+    }
+
+
+}
