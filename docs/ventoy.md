@@ -110,6 +110,10 @@ The installer does not use `gfxmode: "max"`: it gave a broken display in the tes
 - Fonts for non-Latin names: Latin text uses the bundled Google Sans Flex bitmap fonts; other scripts fall back to GRUB's own `unicode.pf2` in the list (if present on the machine that runs the installer) and are drawn with an installed system font on the scenes.
 - A very long file name is clipped at the edge of its row in the dynamic list and shortened with an ellipsis in the snapshot list and the `clean` chips; the small bottom line shows the name as far as it fits.
 
+## A ventoy.json that Ventoy accepts but strict JSON does not
+
+Ventoy's own parser is lenient: a `ventoy.json` copied from its documentation with one `}` too many at the end works on the stick, but is not valid JSON. The installer does not stop on it. It reads the first complete document, prints one warning (the file and how many trailing characters it ignored), keeps a copy of the original next to it (`ventoy.json.damaged-DATE`, and the usual `ventoy.json.material-grub.bak`), merges its own settings into the document (your `control`, `menu_alias` and the rest stay) and writes the file back as valid JSON, through a temporary file and a rename. If nothing can be read at all, the file is copied the same way and treated as empty. `tests/fixtures/ventoy-trailing-brace.json` is an example.
+
 ## Troubleshooting
 
 | Symptom | Cause / fix |
