@@ -2,10 +2,16 @@
 
 ## Unreleased
 
+**Added**
+- **Golden pictures in the boot tests:** every boot screenshot of `tests/boot_smoke.py` is compared with `tests/golden-shots/` (shrunk and blurred, so font rasterising does not matter and a moved panel or a changed palette does). The diff lands in the CI artifact; the `update_golden` workflow input writes new goldens.
+- **Encrypted `/boot` in CI:** `tests/boot_encrypted.py` builds a LUKS2 disk without root, types the passphrase in QEMU and expects the same menu as a plain boot (job *Boot from an encrypted /boot*).
+- Plans: `docs/plans/split-installer.md` (smaller installer and TUI) and `docs/plans/accessibility.md` (contrast, text size, decor).
+
 **Fixed**
 - Ventoy: a damaged `ventoy.json` no longer stops the installer with a traceback (`JSONDecodeError: Extra data`). When a complete document comes first and something else follows, the document is used; a file that cannot be read at all counts as empty. Either way a copy of the original is kept next to it as `ventoy.json.damaged-DATE` and one line says so. A `ventoy.json` with a stray closing brace at the end (Ventoy itself accepts it) is the case this was found with; `tests/fixtures/ventoy-trailing-brace.json` keeps it as a test.
 - Ventoy: `ventoy.json` and the state file are written through a temporary file and renamed, so an interrupted write can no longer leave a half-written file or the tail of a longer one.
 - Ventoy: a size named twice in `--res` (for example `1920x1080,1280x720,1920x1080`) is themed once, in the order given.
+- The boot test's configuration now names the scheme, so the light runs boot light (the test wrote only `STYLE`).
 
 ## 1.2.0 (2026-11-28)
 
