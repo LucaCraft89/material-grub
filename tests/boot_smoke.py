@@ -18,7 +18,7 @@ scheme = sys.argv[2] if len(sys.argv) > 2 else "dark"
 style = sys.argv[3] if len(sys.argv) > 3 else "rail"
 conf = ROOT / f"build/smoke-{style}.conf"
 conf.parent.mkdir(exist_ok=True)
-conf.write_text(f"STYLE={style}\n")
+conf.write_text(f"STYLE={style}\nSCHEME={scheme}\n")
 os.environ["MATERIAL_CONF"] = str(conf)  # never read the real /etc/material-grub.conf
 w, h = map(int, res.split("x"))
 tree = ROOT / "build/ci-tree"

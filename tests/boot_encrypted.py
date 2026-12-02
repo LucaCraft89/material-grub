@@ -155,7 +155,7 @@ def main():
     w, h = map(int, res.split("x"))
     conf = ROOT / f"build/enc-{style}.conf"
     conf.parent.mkdir(exist_ok=True)
-    conf.write_text(f"STYLE={style}\n")
+    conf.write_text(f"STYLE={style}\nSCHEME={scheme}\n")
     os.environ["MATERIAL_CONF"] = str(conf)
     tree = ROOT / "build/enc-tree"
     M.build_tree(res, tree)
