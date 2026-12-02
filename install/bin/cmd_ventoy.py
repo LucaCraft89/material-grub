@@ -2,9 +2,10 @@
  - scans the stick for ISO/WIM/IMG/VHD files and maps each file name to a catalog distro (colour + logo only; the shown name is the raw file name)
  - renders the scenes of the chosen STYLE (rail | clean | list) like config time does on a PC, writes /ventoy/themes/material_WxH/
  - merges `theme` and `menu_class` into /ventoy/ventoy.json (backup kept, user entries stay first, --uninstall removes only what this tool added)
-usage: material-grub-ventoy STICK [--pkg DIR] [--res WxH[,WxH...]] [--gfxmode MODE] [--conf FILE] [--logo FILE] [--uninstall]
+usage: material-grub-ventoy STICK [--pkg DIR] [--res WxH[,WxH...]] [--scheme dark|light] [--gfxmode MODE] [--conf FILE] [--logo FILE] [--uninstall]
 Without --res (or with `--res auto`) the theme is written for the common screen sizes and this computer's own, and Ventoy starts in the display's preferred mode (`auto`) and uses the theme that fits it. With --res WxH,... the first is the screen mode Ventoy starts in (gfxmode); with several, Ventoy switches to the matching theme when the resolution is changed (F5 Tools). `--gfxmode max` is accepted but did not work in QEMU/OVMF (broken display).
-STICK is the mount point of the Ventoy data partition. Options come from STICK/ventoy/material-grub.conf (same keys as /etc/material-grub.conf)."""
+STICK is the mount point of the Ventoy data partition. Options come from STICK/ventoy/material-grub.conf (same keys as /etc/material-grub.conf).
+The colour scheme is `--scheme`, else SCHEME in that file, else the one the package was built with; when it is not the package's, the palettes, scenes and bar pictures are drawn here (slower, Pillow only)."""
 
 import json
 import os
@@ -16,6 +17,7 @@ import time
 from pathlib import Path
 
 import mgoverrides
+import mgpalette
 import mgrub
 import mgtheme
 
@@ -534,11 +536,42 @@ def default_res(avail):
     return auto_res(avail, mgtheme.native_mode())
 
 
+def pkg_scheme():
+    """The scheme the package was built with (scripts/package.py --scheme): its scenes, palettes and bar pictures are drawn in it."""
+    f = PKG / "scheme.txt"
+    return "light" if f.exists() and f.read_text().strip() == "light" else "dark"
+
+
+def conf_scheme(path):
+    """SCHEME=dark|light as written in the conf file, or None when the file has no (valid) SCHEME line: mgrub.load_conf cannot tell "absent" from "dark"."""
+    try:
+        text = Path(path).read_text()
+    except OSError:
+        return None
+    found = None
+    for line in text.splitlines():
+        m = re.match(r'^\s*SCHEME\s*=\s*"?([^"#]*?)"?\s*(?:#.*)?$', line)
+        if m and m[1].strip().lower() in ("dark", "light"):
+            found = m[1].strip().lower()
+    return found
+
+
+def recolour_bars(d, light, bh):
+    """The countdown bar and its fill (bar_*.png, hl_*.png) in the greys of the scheme, as scripts/build_theme.py draws them."""
+    _, track, fill, *_ = mgtheme.colours(light)
+    pill_slices(d, "bar", bh, mgscenes_hexc(track) + (255,), w=64)
+    pill_slices(d, "hl", bh, mgscenes_hexc(fill) + (255,), w=64)
+
+
+def mgscenes_hexc(c):
+    return tuple(int(c[i : i + 2], 16) for i in (1, 3, 5))
+
+
 def bundle_dir(res, avail, tmp):
-    """The bundle of one screen size: the built-in one, or (any other WxH) one written for exactly that size from the closest built-in one's fonts, pictures and
-    scene set, the way config time does it for GRUB (install/bin/mgtheme.py)."""
+    """The bundle of one screen size: the built-in one, or (any other WxH, or any size when the scheme asked for is not the one the package was built with) one written
+    for exactly that size from the closest built-in one's fonts, pictures and scene set, the way config time does it for GRUB (install/bin/mgtheme.py)."""
     built = PKG / "res" / res
-    if built.is_dir():
+    if built.is_dir() and not SWAP:
         return built
     w, h = mgtheme.parse_mode(res)
     src = PKG / "res" / mgrub.snap(res, avail)
@@ -551,8 +584,10 @@ def bundle_dir(res, avail, tmp):
             re.search(r"MG-Raw Regular (\d+)", (src / "theme.txt").read_text())[1],
         )
     )
-    light = (PKG / "scheme.txt").read_text().strip() == "light" if (PKG / "scheme.txt").exists() else False
+    light = LIGHT
     aspect = (src / "aspect").read_text().strip()
+    if SWAP:
+        recolour_bars(d, light, max(8, round(14 * int(src.name.split("x")[1]) / 1080)))
     (d / "theme.txt").write_text(
         mgtheme.theme_text(
             w,
@@ -569,8 +604,12 @@ def bundle_dir(res, avail, tmp):
     return d
 
 
+LIGHT = False  # the scheme this run draws (set in main): --scheme, else SCHEME in the stick's conf, else the package's
+SWAP = False  # True when that is not the scheme the package was built with: palettes, scenes, bar pictures and theme colours are then made here
+
+
 def main():
-    global PKG, state, state_path, stick, vj_path
+    global PKG, state, state_path, stick, vj_path, LIGHT, SWAP
     stick = Path(sys.argv[1]) if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else None
     if not stick or not (stick / "ventoy").is_dir():
         sys.exit(
@@ -588,7 +627,14 @@ def main():
         from PIL import Image
     except ImportError:
         sys.exit("material-grub-ventoy: Pillow is required")
-    conf = mgrub.load_conf(arg("--conf", str(stick / "ventoy/material-grub.conf")))
+    conf_path = arg("--conf", str(stick / "ventoy/material-grub.conf"))
+    conf = mgrub.load_conf(conf_path)
+    want = (
+        arg("--scheme") or conf_scheme(conf_path) or pkg_scheme()
+    )  # the flag wins, then the conf, then what the package was built with (as before)
+    if want not in ("dark", "light"):
+        sys.exit(f"material-grub-ventoy: --scheme must be dark or light, not '{want}'")
+    LIGHT, SWAP = want == "light", want != pkg_scheme()
     style = conf["STYLE"]
     style = (
         "list" if style in ("list", "split") else "full"
@@ -665,7 +711,7 @@ def main():
     opts = {"cookie": conf["COOKIE"] == "on", "hints": conf["HINTS"] == "on", "shape": "cookie"}
     per_entry = style == "list"
     print(
-        f"material-grub-ventoy: mode {conf['MODE']}, {len(entries)} images, {len(keys)} distros, style {style}, resolutions {', '.join(resl)}"
+        f"material-grub-ventoy: mode {conf['MODE']}, {len(entries)} images, {len(keys)} distros, style {style}, resolutions {', '.join(resl)}{f', {want} scheme (drawn here: the package was built {pkg_scheme()})' if SWAP else ''}"
     )
     theme_dirs, theme_files, fonts, menu_class = [], [], [], []
     custom_done = []  # the customised files drawn into a scene (none for the basic theme)
@@ -684,7 +730,9 @@ def main():
                     shutil.copy(f, tmp / f.name)
             txt = (rdir / "theme.txt").read_text()
             fs, rs = int(re.search(r"MG-Label Regular (\d+)", txt)[1]), int(re.search(r"MG-Raw Regular (\d+)", txt)[1])
-            light_b = (PKG / "scheme.txt").read_text().strip() == "light" if (PKG / "scheme.txt").exists() else False
+            light_b = LIGHT
+            if SWAP:
+                recolour_bars(tmp, LIGHT, max(8, round(14 * int(rdir.name.split("x")[1]) / 1080)))
             (tmp / "theme.txt").write_text(
                 mgrub.apply_conf_to_theme(
                     mgtheme.basic_theme_text(light_b, fs, rs, max(8, round(14 * int(rdir.name.split("x")[1]) / 1080))),
@@ -707,7 +755,7 @@ def main():
         th = tmp / "theme.txt"
         th.write_text(mgrub.apply_conf_to_theme(th.read_text(), conf))
         rw, rh = map(int, res.split("x"))
-        light = (PKG / "scheme.txt").read_text().strip() == "light" if (PKG / "scheme.txt").exists() else False
+        light = LIGHT
         q = round(76 * rh / 1080)
         fs = (
             style == "full"
@@ -748,7 +796,9 @@ def main():
             else:
                 logo_png(tmp / "machine-logo.png", logo_px, arg("--logo"))
         bgs = sorted((PKG / "scenes" / aspect / "bg").glob("*.png"))
-        R = mgscenes.Renderer(PKG, Image.open(bgs[0]).height)
+        R = mgscenes.Renderer(PKG, Image.open(bgs[0]).height, light=LIGHT)
+        if SWAP:  # the package's palettes are those of its own scheme: the same seeds, the other scheme (what the GUI preview does)
+            R.pal = {k: {"seed": v["seed"], **mgpalette.scheme(v["seed"], not LIGHT)} for k, v in R.pal.items()}
         R.hint_labels = HINTS
         R.logos = LOGOS
         import copy
@@ -757,7 +807,18 @@ def main():
 
         c_ents = copy.deepcopy(custom)
         ov_tmp = tempfile.mkdtemp(prefix="mg-ventoy-overlay-")
-        mgcustom.apply(R, ov, c_ents, PKG, aspect, Image.open(bgs[0]).size, classes, icon_dir=stick / ICONS, tmp=ov_tmp)
+        mgcustom.apply(
+            R,
+            ov,
+            c_ents,
+            PKG,
+            aspect,
+            Image.open(bgs[0]).size,
+            classes,
+            icon_dir=stick / ICONS,
+            tmp=ov_tmp,
+            always=SWAP,  # every panel is redrawn: the baked ones are in the other scheme
+        )
         custom_done = [e for e in c_ents if e.get("orig_key")]
         bgdir = (
             R.bg_dir

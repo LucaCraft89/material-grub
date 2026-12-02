@@ -3,6 +3,7 @@
 ## Unreleased
 
 **Added**
+- **Ventoy: `SCHEME` in `/ventoy/material-grub.conf` (and `material-grub-ventoy --scheme dark|light`, which wins) now decides the colour scheme of the stick**, whichever scheme the package was built in. When it is the other one, the tool draws the palettes (the same seeds), the scenes, the bar pictures and the theme's greys itself with the core's scene renderer (Pillow only; about 20 seconds for the dynamic list, and byte for byte what a package built in that scheme gives). Without a `SCHEME` line the package's own scheme is used, as before. `tests/ventoy_features.py scheme-list|scheme-full` boot it in real Ventoy.
 - **Golden pictures in the boot tests:** every boot screenshot of `tests/boot_smoke.py` is compared with `tests/golden-shots/` (shrunk and blurred, so font rasterising does not matter and a moved panel or a changed palette does). The diff lands in the CI artifact; the `update_golden` workflow input writes new goldens.
 - **Encrypted `/boot` in CI:** `tests/boot_encrypted.py` builds a LUKS2 disk without root, types the passphrase in QEMU and expects the same menu as a plain boot (job *Boot from an encrypted /boot*).
 - Plans: `docs/plans/split-installer.md` (smaller installer and TUI) and `docs/plans/accessibility.md` (contrast, text size, decor).

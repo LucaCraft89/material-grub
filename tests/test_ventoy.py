@@ -19,7 +19,7 @@ PKG = ROOT / "dist/material-grub"
 TOOL = ROOT / "install/bin/material-grub-ventoy"
 
 sys.path.insert(0, str(ROOT / "install/bin"))
-from cmd_ventoy import dynamic_rules, key_of, load_json, pick_key, save_json, write_atomic
+from cmd_ventoy import conf_scheme, dynamic_rules, key_of, load_json, pick_key, save_json, write_atomic
 
 
 class Keys(unittest.TestCase):
@@ -572,6 +572,125 @@ class Stick(unittest.TestCase):
         self.run_tool("--uninstall")
         self.assertEqual(json.loads(self.vj.read_text()), orig)
         self.assertFalse((self.d / "ventoy/themes/material_1920x1080").exists())
+
+
+class SchemeConf(unittest.TestCase):
+    def test_conf_scheme_reads_only_a_valid_line(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "c.conf"
+            self.assertIsNone(conf_scheme(f))  # no file
+            for text, want in (
+                ("STYLE=list\n", None),  # absent: the package's own scheme stays
+                ("SCHEME=light\n", "light"),
+                ('SCHEME="Dark" # x\n', "dark"),
+                ("SCHEME=sepia\n", None),
+                ("SCHEME=dark\nSCHEME=light\n", "light"),  # last one wins, like load_conf
+                ("# SCHEME=light\n", None),
+            ):
+                f.write_text(text)
+                self.assertEqual(conf_scheme(f), want, text)
+
+
+@unittest.skipUnless((PKG / "res").is_dir(), "no built package")
+class Scheme(unittest.TestCase):
+    """The Ventoy tool honours SCHEME in the stick's conf (and --scheme, which wins) whichever scheme the package was built with."""
+
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp())
+        (self.d / "ventoy").mkdir()
+        (self.d / "ubuntu-24.04.iso").write_bytes(b"")
+        self.built = (PKG / "scheme.txt").read_text().strip() if (PKG / "scheme.txt").exists() else "dark"
+        self.other = "dark" if self.built == "light" else "light"
+
+    def tearDown(self):
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def run_tool(self, conf, *a, res="1920x1080", ok=True):
+        (self.d / "ventoy/material-grub.conf").write_text("MODE=snapshot\n" + conf)
+        r = subprocess.run(
+            [sys.executable, str(TOOL), str(self.d), "--pkg", str(PKG), "--res", res, *a],
+            capture_output=True,
+            text=True,
+        )
+        if ok:
+            self.assertEqual(r.returncode, 0, r.stderr)
+        return r
+
+    def theme(self, res="1920x1080"):
+        return self.d / "ventoy/themes" / f"material_{res}"
+
+    def desktop(self, res="1920x1080"):
+        import re
+
+        return re.search(r'desktop-color: "(#[0-9A-Fa-f]{6})"', (self.theme(res) / "theme.txt").read_text())[1]
+
+    def assertScheme(self, scheme, res="1920x1080"):
+        import mgtheme
+
+        light = scheme == "light"
+        d, track, fill, *_ = mgtheme.colours(light)
+        self.assertEqual(self.desktop(res).upper(), d.upper())
+        px = Image.open(self.theme(res) / "bar_c.png").convert("RGB").getpixel((0, 0))
+        self.assertEqual("#{:02X}{:02X}{:02X}".format(*px), track.upper())
+        px = Image.open(self.theme(res) / "hl_c.png").convert("RGB").getpixel((0, 0))
+        self.assertEqual("#{:02X}{:02X}{:02X}".format(*px), fill.upper())
+
+    def lum(self, name="mg_ubuntu"):
+        from PIL import ImageStat
+
+        return ImageStat.Stat(Image.open(self.theme() / "icons" / f"{name}.png").convert("L")).mean[0]
+
+    def test_absent_scheme_is_the_packages(self):
+        r = self.run_tool("STYLE=list\n")
+        self.assertNotIn("drawn here", r.stdout)
+        self.assertNotIn("scheme", r.stdout)  # the summary line is what it always was
+        self.assertScheme(self.built)
+
+    def test_conf_scheme_other_than_the_packages_is_drawn_here(self):
+        r = self.run_tool(f"STYLE=list\nSCHEME={self.other}\n")
+        self.assertIn("drawn here", r.stdout)
+        self.assertScheme(self.other)
+        self.assertEqual(self.lum() > 128, self.other == "light", self.lum())
+
+    def test_conf_scheme_the_packages_is_not_redrawn(self):
+        r = self.run_tool(f"STYLE=list\nSCHEME={self.built}\n")
+        self.assertNotIn("drawn here", r.stdout)
+        self.assertScheme(self.built)
+        self.assertEqual(self.lum() > 128, self.built == "light")
+
+    def test_flag_beats_conf(self):
+        r = self.run_tool(f"STYLE=list\nSCHEME={self.built}\n", "--scheme", self.other)
+        self.assertIn("drawn here", r.stdout)
+        self.assertScheme(self.other)
+        self.run_tool(f"STYLE=list\nSCHEME={self.other}\n", "--scheme", self.built)
+        self.assertScheme(self.built)
+
+    def test_bad_flag(self):
+        r = self.run_tool("STYLE=list\n", "--scheme", "sepia", ok=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("--scheme must be dark or light", r.stderr)
+
+    def test_full_style_other_scheme(self):
+        self.run_tool(f"STYLE=full\nSCHEME={self.other}\n")
+        self.assertScheme(self.other)
+        self.assertEqual(self.lum("mg_ubuntu") > 128, self.other == "light")
+        for n in ("mgrow_c.png", "mgsel_c.png"):
+            self.assertTrue((self.theme() / n).exists())
+
+    def test_unusual_size_and_basic_theme_follow_it_too(self):
+        self.run_tool(f"STYLE=list\nSCHEME={self.other}\n", res="1366x768,basic")
+        self.assertScheme(self.other, "1366x768")
+        self.assertScheme(self.other, "basic")
+
+    def test_the_other_schemes_palette_comes_from_the_same_seeds(self):
+        import mgpalette
+
+        self.run_tool(f"STYLE=list\nSCHEME={self.other}\n")
+        seed = json.loads((PKG / "palettes.json").read_text())["ubuntu"]["seed"]
+        want = mgpalette.scheme(seed, self.other == "dark")["primary"].lstrip("#").upper()
+        px = Image.open(self.theme() / "icons/mg_ubuntu.png").convert("RGB")
+        found = {"{:02X}{:02X}{:02X}".format(*c) for _, c in px.getcolors(px.width * px.height)}
+        self.assertIn(want, found)
 
 
 class Custom(unittest.TestCase):
