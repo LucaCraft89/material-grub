@@ -3,6 +3,11 @@ on:
   push: {branches: [main]}
   pull_request:
   workflow_dispatch:      # also regenerates the distro gallery images (job gallery-render)
+    inputs:
+      update_golden:
+        description: "Boot tests: write new golden pictures (tests/golden-shots) instead of comparing; they come back as the artifact golden-shots"
+        type: boolean
+        default: false
 permissions: {contents: read}
 # material-boot-core is checked out at the ref in the repository variable MATERIAL_CORE_REF; until the core's PRs are merged that is the branch that holds them
 # (feat/packages), after that it is main, then a tag. It is main now (the core 1.2.0 is merged and tagged).
@@ -96,10 +101,31 @@ jobs:
         with: {repository: LucaCraft89/material-boot-core, ref: "${{ vars.MATERIAL_CORE_REF || 'main' }}", path: material-boot-core}
       - run: python3 -m venv --system-site-packages .venv && .venv/bin/pip install --require-hashes -r requirements.txt
       - run: .venv/bin/python scripts/package.py --res 1920x1080 --scheme ${{ matrix.scheme }}
-      - run: BOOT_WAIT=90 KEY_WAIT=4 .venv/bin/python tests/boot_smoke.py 1920x1080 ${{ matrix.scheme }} ${{ matrix.style }}
+      - run: BOOT_WAIT=90 KEY_WAIT=4 UPDATE_GOLDEN="${{ inputs.update_golden && '1' || '' }}" .venv/bin/python tests/boot_smoke.py 1920x1080 ${{ matrix.scheme }} ${{ matrix.style }}      # compares every shot with tests/golden-shots (a changed look fails; diff-*.png in the artifact)
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "boot-${{ matrix.scheme }}-${{ matrix.style }}", path: build/ci-shots/}
+      - uses: actions/upload-artifact@v4
+        if: inputs.update_golden
+        with: {name: "golden-shots-${{ matrix.scheme }}-${{ matrix.style }}", path: tests/golden-shots/}
+
+  boot-encrypted:
+    # /boot on a LUKS2 volume: GRUB asks for the passphrase, unlocks, and the themed menu must look like the plain boot's. The image is built without root (tests/boot_encrypted.py).
+    name: Boot from an encrypted /boot (QEMU, LUKS2)
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:latest
+    steps:
+      - run: dnf install -y qemu-system-x86-core edk2-ovmf grub2-tools grub2-tools-extra grub2-efi-x64-modules librsvg2-tools python3-pillow python3-pip python3-cryptography cryptsetup e2fsprogs git
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4     # material-boot-core: the shared code the tools import (install/bin/mgcore.py finds it inside the workspace)
+        with: {repository: LucaCraft89/material-boot-core, ref: "${{ vars.MATERIAL_CORE_REF || 'main' }}", path: material-boot-core}
+      - run: python3 -m venv --system-site-packages .venv && .venv/bin/pip install --require-hashes -r requirements.txt
+      - run: .venv/bin/python scripts/package.py --res 1920x1080 --scheme dark
+      - run: .venv/bin/python tests/test_luks_image.py      # the image builder itself: header, passphrase, payload
+      - run: BOOT_WAIT=120 UNLOCK_WAIT=240 KEY_WAIT=6 .venv/bin/python tests/boot_encrypted.py 1920x1080 dark rail
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "boot-encrypted", path: build/ci-shots/enc-*.png}
 
   unified-boot:
     # What the UNIFIED installer installs, booted: a bundle of this checkout and the core is built, `material-boot core install` runs from it in this Fedora

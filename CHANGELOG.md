@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+Tests and CI only; nothing changes for users.
+
+**Added**
+- **Golden pictures in the boot tests:** every boot screenshot of `tests/boot_smoke.py` is compared with `tests/golden-shots/` (shrunk and blurred, so font rasterising does not matter and a moved panel or a changed palette does). The diff lands in the CI artifact; the `update_golden` workflow input writes new goldens.
+- **Encrypted `/boot` in CI:** `tests/boot_encrypted.py` builds a LUKS2 disk without root, types the passphrase in QEMU and expects the same menu as a plain boot (job *Boot from an encrypted /boot*).
+- Plans: `docs/plans/split-installer.md` (smaller installer and TUI) and `docs/plans/accessibility.md` (contrast, text size, decor).
+
+**Fixed**
+- The boot test's configuration now names the scheme, so the light runs boot light (the test wrote only `STYLE`).
+
 ## 1.2.0 (2026-11-28)
 
 **Breaking, and shipped as a minor release on the maintainer's call (by semantic versioning it is a major change):** the `material-grub` command and the graphical editor of this package are gone.
