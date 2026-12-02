@@ -48,6 +48,23 @@ for im, n in zip(shots, ("fedora", "advanced", "windows")):
 for a, b, label in ((0, 1, "fedora vs advanced"), (0, 2, "fedora vs windows")):
     if ImageChops.difference(shots[a], shots[b]).getbbox() is None:
         fail.append(f"{label}: identical screenshots (selection did not change the scene)")
+# the look itself: every shot against its golden picture (UPDATE_GOLDEN=1 writes them; a missing golden is only reported)
+sys.path.insert(0, str(ROOT / "tests"))
+import shot_compare
+
+golden = ROOT / "tests/golden-shots"
+for n in ("fedora", "advanced", "windows"):
+    name = f"{scheme}-{style}-{res}-{n}.png"
+    if os.environ.get("UPDATE_GOLDEN"):
+        golden.mkdir(exist_ok=True)
+        shutil.copy(out / name, golden / name)
+        print(f"golden written: {name}")
+    elif (golden / name).is_file():
+        why = shot_compare.compare(out / name, golden / name, out / f"diff-{name}")
+        if why:
+            fail.append(f"{n}: {why} (see diff-{name}; if the change is intended, run the workflow with update_golden)")
+    else:
+        print(f"note: no golden picture for {name}")
 if fail:
     sys.exit("BOOT SMOKE TEST FAILED:\n  " + "\n  ".join(fail))
 print(f"boot smoke test ok ({res}, {scheme}, {style}): shots in {out}")
