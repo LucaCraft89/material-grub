@@ -12,6 +12,7 @@ import re
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import mgoverrides
@@ -393,11 +394,86 @@ def custom_logo_of(stick, conf, size):
         return None
 
 
-def load_json(p):
+def write_atomic(p, text):
+    """Write `text` to `p` so that a reader (or a crash, or a full stick) never sees a half-written or shorter-over-longer file: a temp file in the same
+    directory, flushed to the disk, then renamed over the target (the same file system, so the rename is atomic)."""
+    p = Path(p)
+    fd, tmp = tempfile.mkstemp(prefix=p.name + ".", suffix=".tmp", dir=p.parent)
     try:
-        return json.loads(Path(p).read_text() or "{}")
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        if p.exists():
+            os.chmod(tmp, p.stat().st_mode & 0o7777)
+        os.replace(tmp, p)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def save_json(p, data):
+    write_atomic(p, json.dumps(data, indent=1) + "\n")
+
+
+def backup_damaged(p):
+    """A timestamped copy of a file we could not read as it is, next to it; never overwrites an earlier copy."""
+    p = Path(p)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    bak = p.with_name(f"{p.name}.damaged-{stamp}")
+    n = 1
+    while bak.exists():
+        bak = p.with_name(f"{p.name}.damaged-{stamp}-{n}")
+        n += 1
+    shutil.copy2(p, bak)
+    return bak
+
+
+def load_json(p):
+    """The JSON object in `p` ({} when it is missing or empty). A damaged file never stops the installer: when a complete document comes first and only
+    other data follows (a leftover tail, a second object, text typed by hand) the document is used; when nothing can be read the file counts as empty. In both
+    cases a timestamped copy of the original is kept next to it and one warning says so."""
+    p = Path(p)
+    try:
+        text = p.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
         return {}
+    except UnicodeDecodeError:
+        text = None
+    if text is not None:
+        if not text.strip():
+            return {}
+        try:
+            data = json.loads(text)
+            if isinstance(data, dict):
+                return data
+            found = f"holds JSON that is not an object ({type(data).__name__})"
+            data = None
+        except json.JSONDecodeError as e:
+            data = None
+            try:
+                start = len(text) - len(text.lstrip())
+                first, end = json.JSONDecoder().raw_decode(text, start)
+                if isinstance(first, dict):
+                    data = first
+                    line = text.count("\n", 0, end) + 1
+                    found = f"has extra data after its first complete JSON document (line {line}); ignored {len(text) - end} trailing characters"
+            except json.JSONDecodeError:
+                pass
+            if data is None:
+                found = f"is not valid JSON ({e.msg}, line {e.lineno} column {e.colno})"
+    else:
+        data, found = None, "is not valid text (it cannot be decoded as UTF-8)"
+    bak = backup_damaged(p)
+    if data is not None:
+        print(
+            f"material-grub-ventoy: warning: {p} {found}; the first document was used and the original is kept as {bak}, so nothing is lost. The rest is not merged back: copy anything you need from that copy."
+        )
+        return data
+    print(
+        f"material-grub-ventoy: warning: {p} {found}; it could not be read, so it is treated as empty and the original is kept as {bak}. Copy your settings from that file back into the new one."
+    )
+    return {}
 
 
 def uninstall():
@@ -418,7 +494,7 @@ def uninstall():
         vj.pop("theme", None)
         if state.get("prev_theme"):
             vj["theme"] = state["prev_theme"]
-    vj_path.write_text(json.dumps(vj, indent=1) + "\n")
+    save_json(vj_path, vj)
     for d in state.get("theme_dirs", []):
         shutil.rmtree(stick / d, ignore_errors=True)
     state_path.unlink(missing_ok=True)
@@ -529,6 +605,7 @@ def main():
             sys.exit(
                 f"material-grub-ventoy: '{r}' is not a screen size (use WxH, for example 1366x768, or `basic` for the theme that fits any screen)"
             )
+    resl = list(dict.fromkeys(resl))  # a size named twice (`--res A,B,A`) is themed once, in the order given
     basic_only = resl == ["basic"]
     size_tmp = tempfile.mkdtemp(prefix="mg-ventoy-sizes-")
     dynamic = (
@@ -802,8 +879,14 @@ def main():
         fonts += [f"/{rel_dir}/{p.name}" for p in sorted(out.glob("*.pf2"))]
     shutil.rmtree(size_tmp, ignore_errors=True)
     bak = vj_path.with_name("ventoy.json.material-grub.bak")
-    if vj_path.exists() and not bak.exists():
-        shutil.copy(vj_path, bak)
+    if vj_path.exists():
+        if not bak.exists():
+            shutil.copy(vj_path, bak)
+        elif bak.read_bytes() != vj_path.read_bytes():
+            # an earlier backup holds other content (the file changed since): keep that one too, under a name of its own
+            bak = vj_path.with_name(f"ventoy.json.material-grub.{time.strftime('%Y%m%d-%H%M%S')}.bak")
+            if not bak.exists():
+                shutil.copy(vj_path, bak)
     vj = load_json(vj_path)
     old_mine = state.get("menu_class", [])
     user_mc = [m for m in vj.get("menu_class", []) if m not in old_mine]
@@ -864,18 +947,16 @@ def main():
         th.pop("default_file", None)
         th.pop("resolution_fit", None)
     vj["theme"] = th
-    vj_path.write_text(json.dumps(vj, indent=1) + "\n")
-    state_path.write_text(
-        json.dumps(
-            {
-                "menu_class": menu_class,
-                "menu_alias": menu_alias,
-                "theme_files": theme_files,
-                "theme_dirs": theme_dirs,
-                "prev_theme": prev,
-            },
-            indent=1,
-        )
+    save_json(vj_path, vj)
+    save_json(
+        state_path,
+        {
+            "menu_class": menu_class,
+            "menu_alias": menu_alias,
+            "theme_files": theme_files,
+            "theme_dirs": theme_dirs,
+            "prev_theme": prev,
+        },
     )
     print(
         f"material-grub-ventoy: wrote {', '.join(theme_dirs)} and merged ventoy.json ({len(menu_class)} menu_class rules); backup: {bak.name}"
