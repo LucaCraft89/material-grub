@@ -121,29 +121,18 @@ class InstallLog(unittest.TestCase):
                 del os.environ["MG_INSTALL_LOG"]
 
 
-class UninstallGui(unittest.TestCase):
-    def test_uninstall_removes_everything_the_gui_installer_writes(self):
-        tree = (ROOT / "packaging/common/install-gui-tree.sh").read_text()
+class UninstallOldGui(unittest.TestCase):
+    def test_uninstall_still_removes_the_archived_guis_files(self):
+        """The GUI is archived (tag archive/gui-0.7.1), but a machine that has it installed must be cleaned by the uninstaller."""
         un = (ROOT / "install/uninstall.sh").read_text()
-        import re
-
-        written = set(re.findall(r'"\$dest(/usr/[^"$ ]+)"', tree)) | {"/usr/share/material-grub-gui"}
-        wanted = {
+        for path in (
             "/usr/bin/material-grub-gui",
             "/usr/libexec/material-grub-gui-helper",
             "/usr/share/polkit-1/actions/org.material-grub.gui.policy",
             "/usr/share/applications/material-grub-gui.desktop",
             "/usr/share/material-grub-gui",
-        }
-        for path in wanted:
-            self.assertIn(path, un.split("rm -f", 1)[1] if "rm -f" in un else "", path)
-        for path in written:
-            if any(w.startswith(path + "/") for w in wanted):
-                continue  # a shared parent directory (polkit's actions folder), not ours to remove
-            if "material-grub" in path or "polkit" in path:
-                self.assertTrue(
-                    any(w == path or path.startswith(w + "/") for w in wanted), f"{path} is installed but not removed"
-                )
+        ):
+            self.assertIn(path, un, path)
         self.assertEqual(un.count("/usr/share/material-grub-gui"), 2)  # both the normal and the immutable branch
 
 
@@ -157,14 +146,9 @@ class Seed(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 make(bad)
 
-    def test_gui_answer_sets_the_flag(self):
-        i = make([])
-        self.assertFalse(i.with_gui)
-        i.apply_answers({"GUI": "no"})
-        self.assertFalse(i.with_gui)
-        i.apply_answers({"GUI": "yes"})
-        self.assertTrue(i.with_gui)
-        self.assertTrue(make(["--with-gui"]).with_gui)
+    def test_with_gui_is_accepted_and_ignored(self):
+        i = make(["--with-gui"])
+        self.assertFalse(hasattr(i, "with_gui"))
 
     def test_answers_and_overrides_file(self):
         sys.path.insert(0, str(ROOT / "install/bin"))

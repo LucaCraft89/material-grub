@@ -122,22 +122,22 @@ class Cli(unittest.TestCase):
         bad.write_text('{"preset": 1, "name": "x", "conf": {"EVIL": "1"}}')
         self.assertEqual(self.mg("presets", "import", str(bad))[0], 1)
 
-    def test_gui_missing_is_explained(self):
+    def test_gui_points_to_the_core_editor(self):
         import contextlib
         import io
 
         import cmd_cli
 
-        keep = cmd_cli.gui_launcher
-        cmd_cli.gui_launcher = lambda: None  # no GUI installed
+        keep = cmd_cli.shutil.which
+        cmd_cli.shutil.which = lambda name, *a, **k: None if name == "material-boot" else keep(name, *a, **k)
         buf = io.StringIO()
         try:
             with contextlib.redirect_stdout(buf):
                 rc = cmd_cli.c_gui([])
         finally:
-            cmd_cli.gui_launcher = keep
+            cmd_cli.shutil.which = keep
         self.assertEqual(rc, 1)
-        self.assertIn("--with-gui", buf.getvalue())
+        self.assertIn("material-boot ui", buf.getvalue())
 
     def test_apply_without_root_says_how(self):
         if os.geteuid() == 0:
@@ -145,11 +145,6 @@ class Cli(unittest.TestCase):
         rc, out = self.mg("apply")  # no terminal: no sudo is attempted
         self.assertNotEqual(rc, 0)
         self.assertIn("sudo material-grub apply", out)
-
-    def test_gui_subcommand_starts_the_launcher_of_the_checkout(self):
-        rc, out = self.mg("gui", "--help")
-        self.assertEqual(rc, 0)
-        self.assertIn("graphical editor", out)
 
     def test_only_one_command_is_installed(self):
         """The installer must put nothing but `material-grub` on the PATH (apply and gui are subcommands)."""
@@ -160,8 +155,6 @@ class Cli(unittest.TestCase):
             p for p in re.findall(r'"\$D(/usr/[\w/.-]+)"', install) if "/bin/" in p
         }
         self.assertEqual(targets, {"/usr/local/bin/material-grub"})
-        tree = (ROOT / "packaging/common/install-gui-tree.sh").read_text()
-        self.assertNotIn("/usr/bin", tree)
         self.assertFalse((ROOT / "install/material-grub-apply").exists())
 
     def test_update_without_network_check(self):
@@ -203,7 +196,7 @@ class Cli(unittest.TestCase):
             os.kill(pid, 9)
             self.fail("the menu did not quit")
         text = buf.decode(errors="replace")
-        for word in ("Health check", "Apply changes", "Open the GUI", "Presets", "Ventoy stick", "Uninstall"):
+        for word in ("Health check", "Apply changes", "Open the editor", "Presets", "Ventoy stick", "Uninstall"):
             self.assertIn(word, text)
 
 

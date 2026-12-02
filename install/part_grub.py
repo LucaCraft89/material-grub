@@ -29,7 +29,6 @@ from material_boot.conf import (
 FLAGS = {
     "stage-only": "--stage-only",
     "immutable": "--immutable",
-    "with-gui": "--with-gui",
     "no-deps": "--no-deps",
     "keep-build": "--keep-build",
 }

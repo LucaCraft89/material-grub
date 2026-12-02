@@ -31,4 +31,4 @@ A broken manifest, a missing entry file or a part that crashes never breaks `mat
 
 ## Settings the parts share
 
-The runtime options of a part live in the same `/etc/material-grub.conf` as the theme's, so `material-grub conf`, presets and the GUI see them. Plymouth's three are `PLYMOUTH=on|off`, `PLYMOUTH_BAR=indeterminate|progress` and `PLYMOUTH_MOTION=full|calm|off`; they do nothing until the part is installed. Style, scheme, colours and per-entry overrides are the theme's own and are shared by every part.
+The runtime options of a part live in the same `/etc/material-grub.conf` as the theme's, so `material-grub conf`, presets and the editor (`material-boot ui`) see them. Plymouth's three are `PLYMOUTH=on|off`, `PLYMOUTH_BAR=indeterminate|progress` and `PLYMOUTH_MOTION=full|calm|off`; they do nothing until the part is installed. Style, scheme, colours and per-entry overrides are the theme's own and are shared by every part.

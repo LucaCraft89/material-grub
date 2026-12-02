@@ -7,7 +7,7 @@ One command for everything. Run it alone for a menu (a terminal UI; arrows and E
 | `material-grub` | a menu of everything below |
 | `material-grub doctor [--json]` | check the installation (`status` is an alias); paste it into a bug report |
 | `sudo material-grub apply` | regenerate `grub.cfg` and re-apply the theme (also reads `overrides.json`) |
-| `material-grub gui` | the optional graphical editor ([gui.md](gui.md)) |
+| `material-grub gui` | opens the graphical editor of Material Boot (`material-boot ui`, needs the core); the stand-alone GUI was retired in 0.8 |
 | `material-grub preview` | your own boot entries rendered as a web page, nothing is installed |
 | `material-grub colour [#RRGGBB \| name \| multi]` | one seed colour for the whole theme (32 names such as `forest`, `tangerine`), or back to a colour per entry; `--apply` applies it at once |
 | `material-grub presets list \| save NAME \| apply NAME \| delete NAME \| export NAME FILE \| import FILE` | looks you saved |

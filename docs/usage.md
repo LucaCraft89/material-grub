@@ -1,6 +1,6 @@
 # Using Material GRUB, start to finish
 
-A tour in the order you will meet things. Reference pages: [install](install.md), [the `material-grub` command](cli.md), [customising and `overrides.json`](customising.md), [the GUI](gui.md), [Ventoy](ventoy.md), [how it works](how-it-works.md).
+A tour in the order you will meet things. Reference pages: [install](install.md), [the `material-grub` command](cli.md), [customising and `overrides.json`](customising.md), [Ventoy](ventoy.md), [how it works](how-it-works.md).
 
 ## 1. Install (once)
 
@@ -19,7 +19,6 @@ In a terminal this opens the installer's questions. Left: the current question; 
 | Colour scheme | dark or light (chosen when the images are built) |
 | Colours | *every entry its own colour* (the default) or *one colour for the whole theme*, then one of 32 seed colours or any `#RRGGBB` |
 | Cookie and firmware logo, key hints, extras | the top-right cookie (with your machine's own boot logo inside, or the Linux penguin when the firmware has none), the key-hint pills, the raw-name line, the countdown bar, the timeout |
-| Graphical editor | **yes or no** (default no): the optional GUI, see below |
 
 It then builds the theme from source (a few minutes), backs up your GRUB files to `/var/backups/material-grub`, installs, and regenerates `grub.cfg`. Reboot to see it. Packages (`dnf`, `apt`, `pacman`) use the same pipeline without questions; scripts can pass flags (`--yes --no-tui --style list --seed '#7E57C2' ...`).
 
@@ -32,7 +31,7 @@ Run `material-grub` alone: a menu of everything (arrows and Enter, `q` quits). T
 ```sh
 material-grub doctor                # is everything installed and valid? (paste it into a bug report)
 sudo material-grub apply            # re-apply after changing settings or overrides
-material-grub gui                   # the graphical editor
+material-grub gui                   # opens `material-boot ui`, the graphical editor of Material Boot
 material-grub colour forest         # one seed colour for everything (or #RRGGBB; `multi` goes back)
 material-grub conf STYLE=list       # runtime options: STYLE, COOKIE, LOGO, HINTS, RAW_NAME, COUNTDOWN, TIMEOUT
 material-grub presets save "My look"
@@ -49,19 +48,9 @@ What you can change without rebuilding: the style and the options (`material-gru
 
 Only two things are chosen when the images are built: dark or light, and the resolution. To change them, run the installer again (`sudo ./install.sh --scheme light`).
 
-## 4. The GUI (optional)
+## 4. The graphical editor (optional)
 
-Say yes to the installer's question, or later `sudo ./install.sh --with-gui` (or the `material-grub-gui` package). Start it with `material-grub gui`: it opens in your browser.
-
-- **Overview**: health checks and shortcuts.
-- **Style**: pick the layout and options and watch the preview.
-- **Entries**: drag entries to reorder, *Linux first* / *Windows first*, and for the selected entry its name, colour, icon and visibility. *Applies to* decides whether a change covers every entry of that distro (it keeps working after kernel updates) or only one entry.
-- **Colours**: one seed colour for all, or a colour per entry.
-- **Ventoy**: pick a mounted stick, set its look, customise single ISOs.
-- **Presets**: save the look, export it to a file, import it on another machine.
-- **Update**: look for a new release (only when you click) and update.
-
-The **live preview** on the right is drawn by the same code that writes your real menu, including your firmware logo in the cookie. Nothing is written until you press **Apply to GRUB**: a password or fingerprint prompt appears (the GUI itself never runs as root), a pop-up shows the progress with a verbose log, and if applying fails your previous settings come back. Details and safety: [gui.md](gui.md).
+The editor belongs to Material Boot, not to this repository: with `material-boot-core` installed, run `material-boot ui` (or `material-grub gui`, which starts it). It opens in your browser with a live preview of your real menu; nothing is written until you apply, and the change asks for your password through polkit. Everything it does is also available here as `material-grub colour`, `presets`, `overrides` and `conf` (see [customising](customising.md)). The old stand-alone GUI of this repository is retired; it stays in git history (tag `archive/gui-0.7.1`).
 
 ## 5. A Ventoy stick
 
@@ -70,13 +59,13 @@ The **live preview** on the right is drawn by the same code that writes your rea
 material-grub ventoy          # afterwards: finds the mounted stick and re-writes the theme with the stick's own settings
 ```
 
-No root is needed. Add, rename and remove ISOs on any computer afterwards: nothing has to run again (dynamic mode). To rename, recolour or re-icon single images, use the GUI's Ventoy page or `ventoy/material-grub-overrides.json` on the stick. See [ventoy.md](ventoy.md).
+No root is needed. Add, rename and remove ISOs on any computer afterwards: nothing has to run again (dynamic mode). To rename, recolour or re-icon single images, use the Ventoy page of `material-boot ui` or `ventoy/material-grub-overrides.json` on the stick. See [ventoy.md](ventoy.md).
 
 ## 6. Updating
 
 - **Packages:** your normal updates (`dnf upgrade`, `apt upgrade`, `pacman -Syu`) rebuild and re-apply the theme with the same safety nets.
 - **From a clone:** `git pull && sudo ./install.sh` (your settings and overrides are kept).
-- `material-grub update --check` or the GUI's Update page tell you whether a new release exists.
+- `material-grub update --check` tells you whether a new release exists.
 
 ## 7. When something looks wrong
 
@@ -87,4 +76,4 @@ No root is needed. Add, rename and remove ISOs on any computer afterwards: nothi
 
 ## 8. Going back
 
-`sudo ./install.sh --uninstall` (or `sudo material-grub uninstall`) restores your GRUB and removes the theme, the hooks and the GUI. Your settings in `/etc/material-grub.conf` and `/etc/material-grub/` stay, so reinstalling brings your look back. The backups of your original files stay in `/var/backups/material-grub`.
+`sudo ./install.sh --uninstall` (or `sudo material-grub uninstall`) restores your GRUB and removes the theme and the hooks (and the old GUI, if an older version installed it). Your settings in `/etc/material-grub.conf` and `/etc/material-grub/` stay, so reinstalling brings your look back. The backups of your original files stay in `/var/backups/material-grub`.

@@ -28,7 +28,6 @@
       {"name": "pkg", "takes": "value", "summary": "install an already built theme directory"},
       {"name": "dist-out", "takes": "value", "summary": "copy the built theme to this directory (with stage-only)"},
       {"name": "immutable", "takes": "flag", "summary": "use the immutable-system layout"},
-      {"name": "with-gui", "takes": "flag", "summary": "also install the graphical editor"},
       {"name": "no-deps", "takes": "flag", "summary": "do not install build dependencies"},
       {"name": "keep-build", "takes": "flag", "summary": "keep the temporary build directory"}
     ]

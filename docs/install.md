@@ -9,6 +9,8 @@ cd material-grub
 sudo ./install.sh
 ```
 
+(This needs [material-boot-core](#requirement-material-boot-core) installed first; the Material Boot installer does that for you.)
+
 In a terminal this opens the installer's questions (see below); answer them and the rest runs by itself. Then reboot. That's it.
 For everything after the install, see [usage.md](usage.md).
 
@@ -34,14 +36,13 @@ sudo ./install.sh --res 1920x1200   # force a resolution instead of auto-detecti
 sudo ./install.sh --scheme light    # light variant instead of dark
 sudo ./install.sh --style list      # rail (default) | clean | list | split; also --no-hints, --no-cookie, --no-logo
 sudo ./install.sh --seed '#7E57C2'  # one seed colour for every entry (--seed-mode multi goes back to a colour per entry)
-sudo ./install.sh --with-gui        # also install the optional GUI (the TUI asks this itself)
 sudo ./install.sh --no-deps         # you installed the dependencies yourself
 sudo ./install.sh --stage-only      # install deps and build, but do not touch GRUB
 sudo ./install.sh --keep-build      # keep the temporary build directory
 sudo ./install.sh --uninstall       # remove the theme and hooks
 ```
 
-**Interactive installer (TUI).** Run in a terminal without `--yes`, `./install.sh` asks for whatever you did not give as a flag (resolution, style, colour scheme, **one colour for everything or a colour per entry** (with 32 preset colours), cookie/logo, key hints, extras, and **whether to install the optional GUI** (default: no); on immutable systems also your consent). Left: the current question and a tab strip of the steps; right: a call-out explaining the highlighted option; the last tab is a summary with the equivalent non-interactive command. The resolution step proposes your **primary monitor** (X11 `xrandr`, then GNOME/KDE/wlroots Wayland tools run as your own user, then the DRM sysfs, then `GRUB_GFXMODE`) and lets you pick another detected screen or type `WxH`. GRUB draws on whichever output the firmware chooses, usually the primary one. `--no-tui` (or `--yes`, or no terminal) keeps the fully automatic behaviour that scripts and CI need (the GUI is then only installed with `--with-gui`); `--tui` forces the questions. Without curses or with a dumb terminal it falls back to plain prompts. Status: the parsers are unit-tested on sample outputs and the TUI is driven through a pty at 80x24 in the tests; the GNOME (Mutter) parser has only been tested on a hand-written sample, and none of the desktop tools have been run on real multi-monitor setups here.
+**Interactive installer (TUI).** Run in a terminal without `--yes`, `./install.sh` asks for whatever you did not give as a flag (resolution, style, colour scheme, **one colour for everything or a colour per entry** (with 32 preset colours), cookie/logo, key hints, extras; on immutable systems also your consent). Left: the current question and a tab strip of the steps; right: a call-out explaining the highlighted option; the last tab is a summary with the equivalent non-interactive command. The resolution step proposes your **primary monitor** (X11 `xrandr`, then GNOME/KDE/wlroots Wayland tools run as your own user, then the DRM sysfs, then `GRUB_GFXMODE`) and lets you pick another detected screen or type `WxH`. GRUB draws on whichever output the firmware chooses, usually the primary one. `--no-tui` (or `--yes`, or no terminal) keeps the fully automatic behaviour that scripts and CI need; `--tui` forces the questions. Without curses or with a dumb terminal it falls back to plain prompts. Status: the parsers are unit-tested on sample outputs and the TUI is driven through a pty at 80x24 in the tests; the GNOME (Mutter) parser has only been tested on a hand-written sample, and none of the desktop tools have been run on real multi-monitor setups here.
 
 **Styles** (`STYLE` in `/etc/material-grub.conf`, change with `sudo material-grub apply`; the images are the same for all of them): `rail` is the full-screen design with an icon rail, `clean` is full screen with the previous and next entries peeking in above and below and label chips on the edges, `list` is a centred list of icon-in-shape plus name pill, `split` is the same list moved to the right with the selected entry's big logo and name on the left (separators between Linux, Windows and System included). `COOKIE`, `LOGO` and `HINTS` switch the top-right cookie, the firmware logo inside it and the key-hint pills.
 
@@ -51,8 +52,9 @@ The installer always builds the theme from source (there are no prebuilt downloa
 
 Material GRUB shares its code with the other Material Boot parts through **material-boot-core**: the colour palettes, the scene renderer, the settings, overrides and presets, the state record and the migrations. The installed tools import it from `/usr/share/material-boot/lib` and **refuse to start without it**, with a message that says what to install. A real install (`sudo ./install.sh`) checks for it first, before touching anything; `--dry-run`, `--preview`, `--stage-only`, Ventoy sticks and `--uninstall` do not need it on the system.
 
-- **Packages:** `material-boot-core` is its own package (rpm, deb, Arch). Material GRUB's packages will require it once both are released.
-- **Source, today:** install the core from its repository first (it is a few commands: lay its files out like its package does, then build its shared data):
+- **Packages:** `material-boot-core` is its own package (rpm, deb, Arch); Material GRUB's packages require it (`>= 1.0.0`).
+- **The Material Boot installer** (`curl -fsSL https://lucacraft89.github.io/material-boot-core/install.sh | bash`, or the bundle: one tarball with the core and the parts, `install.sh` at its root) installs the core first, then whichever parts you choose. This is the recommended way.
+- **Source:** install the core from its repository first (it is a few commands: lay its files out like its package does, then build its shared data):
 
   ```sh
   git clone https://github.com/LucaCraft89/material-boot-core.git
@@ -60,7 +62,6 @@ Material GRUB shares its code with the other Material Boot parts through **mater
   sudo material-boot core install --from-package --only core --yes                      # builds its shared data on this machine
   ```
 
-- **The bundle** (one tarball with the core and the parts, `install.sh` at its root) installs the core first, then whichever parts you choose.
 - **From a checkout** (development, CI): put `material-boot-core` next to the `material-grub` directory or inside it, or set `MATERIAL_LIB` to the directory that holds `material_boot/`. The tools run from the checkout find it; an installed system does not use that, it looks in `/usr/share/material-boot/lib`.
 - **Python 3.9 or newer** is needed (the shared code needs it); the installer finds one or installs it, as before.
 - Immutable systems (ostree, bootc) do not have a place for the core yet; that layout is not designed. Until it is, do not take this version for them.
@@ -109,7 +110,7 @@ Immutable systems (Silverblue, Bazzite, ...): [immutable.md](immutable.md). Vent
 
 The installer and the packages always check for an install that is already there (the same check as `material-grub doctor`):
 
-- **A notice first.** For example: *Found Material GRUB 0.7.1, a source install: style list, scheme dark, 3 customised entries, GUI installed. This will update it to 1.0.0. Your settings are kept.* In a terminal it asks `Continue? [Y/n]`; `--yes`, scripts, `--progress json` (an `existing_install` event) and the packages' scriptlets go on without asking and write the notice to `/var/log/material-grub/install.log`. `--dry-run` prints the notice and the changes it would make.
+- **A notice first.** For example: *Found Material GRUB 0.7.1, a source install: style list, scheme dark, 3 customised entries, old GUI installed. This will update it to 1.0.0. Your settings are kept.* In a terminal it asks `Continue? [Y/n]`; `--yes`, scripts, `--progress json` (an `existing_install` event) and the packages' scriptlets go on without asking and write the notice to `/var/log/material-grub/install.log`. `--dry-run` prints the notice and the changes it would make.
 - **Your settings are kept:** `/etc/material-grub.conf`, `/etc/material-grub/` (overrides, icons, presets). An update only adds what is new (new options appear in the conf as commented samples); a file it changes is copied first to `/var/backups/material-grub/upgrade-<from>-to-<to>-<time>/`, and put back if that step fails.
 - **A record of what is installed:** `/var/lib/material-grub/state.json` (the parts and their versions, and how it was installed: package, source or immutable). Installs from before it existed are recognised by their files and get a record at their next install or update.
 - **What it refuses:** installing an *older* version over a newer one (newer options and presets may not be understood; `--force` overrides), and a *source* install over files a package owns (it would fight your package manager; update the package instead, `--force` overrides). A *package* installed over a source install takes it over and keeps your settings.

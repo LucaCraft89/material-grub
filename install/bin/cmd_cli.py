@@ -3,7 +3,7 @@
     material-grub                     a menu of everything below (a terminal UI)
     material-grub doctor [--json]     check the installation (alias: status)
     material-grub apply               regenerate grub.cfg and re-apply the theme (root)
-    material-grub gui                 the optional graphical editor
+    material-grub gui                 the graphical editor (runs `material-boot ui` from the core)
     material-grub preview             render your boot entries as a web page, nothing is installed
     material-grub colour [WHAT]       one seed colour for the whole theme (#RRGGBB or a name), or `multi`
     material-grub presets ...         list | save NAME | apply NAME | delete NAME | export NAME FILE | import FILE
@@ -146,21 +146,15 @@ def c_preview(argv):
     return tool("material-grub-preview", *argv)
 
 
-def gui_launcher():
-    """The optional GUI's launcher: installed under /usr/share/material-grub-gui (it is not a command of its own), or the checkout's gui/ folder."""
-    for c in (Path("/usr/share/material-grub-gui/material-grub-gui"), HERE.parent.parent / "gui/material-grub-gui"):
-        if c.is_file():
-            return c
-    return None
-
-
 def c_gui(argv):
-    gui = gui_launcher()
-    if gui is None:
-        say("The GUI is not installed. It is optional: install the package `material-grub-gui`,")
-        say("or from a checkout of the repository:  sudo ./install.sh --with-gui")
+    """The graphical editor moved to the core (`material-boot ui`); the old GUI is archived in git (tag archive/gui-0.7.1)."""
+    mb = shutil.which("material-boot")
+    if mb is None:
+        say(
+            "The graphical editor is now part of Material Boot (material-boot-core): install it, then run `material-boot ui`."
+        )
         return 1
-    os.execv(sys.executable, [sys.executable, str(gui), *argv])
+    os.execv(mb, [mb, "ui", *argv])
 
 
 def seed_from(word):
@@ -485,7 +479,7 @@ COMMANDS = {
 MENU = [
     ("Health check", "Is everything installed and valid?", ["doctor"]),
     ("Apply changes", "Regenerate grub.cfg and re-apply the theme", ["apply"]),
-    ("Open the GUI", "The graphical editor (optional package)", ["gui"]),
+    ("Open the editor", "The graphical editor of Material Boot (material-boot ui)", ["gui"]),
     ("Preview the menu", "Your boot entries as a web page", ["preview"]),
     ("One colour for everything", "Pick a seed colour (or go back to a colour per entry)", ["@colour"]),
     ("Presets", "Save, apply and delete looks", ["@presets"]),

@@ -11,14 +11,14 @@ say() { echo "$*" | tee -a $R; }
 # material-boot-core is a dependency of the package: its own package (built from the core's checkout, see build_pkg.sh there) is in /pkg too.
 case $fmt in
   rpm)  dnf install -y -q grub2-tools grub2-tools-extra librsvg2-tools python3 python3-pip python3-pillow >/dev/null 2>&1; CFG=/boot/grub2/grub.cfg
-        rm_pkg() { dnf remove -y material-grub-gui material-grub; }
-        inst() { dnf install -y /pkg/material-boot-core-[0-9]*.rpm /pkg/material-grub-[0-9]*.rpm; }; reinst() { dnf reinstall -y /pkg/material-grub-[0-9]*.rpm; }; inst_gui() { dnf install -y /pkg/material-grub-gui-*.rpm; } ;;
+        rm_pkg() { dnf remove -y material-grub; }
+        inst() { dnf install -y /pkg/material-boot-core-[0-9]*.rpm /pkg/material-grub-[0-9]*.rpm; }; reinst() { dnf reinstall -y /pkg/material-grub-[0-9]*.rpm; } ;;
   deb)  apt-get update -qq >/dev/null; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq grub-common os-prober python3 python3-pil python3-venv python3-pip librsvg2-bin >/dev/null 2>&1; CFG=/boot/grub/grub.cfg
-        rm_pkg() { DEBIAN_FRONTEND=noninteractive apt-get remove -y material-grub-gui material-grub; }
-        inst() { DEBIAN_FRONTEND=noninteractive apt-get install -y /pkg/material-boot-core_*.deb /pkg/material-grub_*.deb; }; reinst() { DEBIAN_FRONTEND=noninteractive apt-get install -y --reinstall /pkg/material-grub_*.deb; }; inst_gui() { DEBIAN_FRONTEND=noninteractive apt-get install -y /pkg/material-grub-gui_*.deb; } ;;
+        rm_pkg() { DEBIAN_FRONTEND=noninteractive apt-get remove -y material-grub; }
+        inst() { DEBIAN_FRONTEND=noninteractive apt-get install -y /pkg/material-boot-core_*.deb /pkg/material-grub_*.deb; }; reinst() { DEBIAN_FRONTEND=noninteractive apt-get install -y --reinstall /pkg/material-grub_*.deb; } ;;
   arch) pacman -Syu --noconfirm --needed grub librsvg python python-pip python-pillow >/dev/null 2>&1; CFG=/boot/grub/grub.cfg
-        rm_pkg() { pacman -R --noconfirm material-grub-gui material-grub; }
-        inst() { pacman -U --noconfirm /pkg/material-boot-core-[0-9]*.pkg.tar.* /pkg/material-grub-[0-9]*.pkg.tar.*; }; reinst() { pacman -U --noconfirm /pkg/material-grub-[0-9]*.pkg.tar.*; }; inst_gui() { pacman -U --noconfirm /pkg/material-grub-gui-[0-9]*.pkg.tar.*; } ;;
+        rm_pkg() { pacman -R --noconfirm material-grub; }
+        inst() { pacman -U --noconfirm /pkg/material-boot-core-[0-9]*.pkg.tar.* /pkg/material-grub-[0-9]*.pkg.tar.*; }; reinst() { pacman -U --noconfirm /pkg/material-grub-[0-9]*.pkg.tar.*; } ;;
 esac
 mkdir -p "$(dirname $CFG)" /etc/default
 for v in 6.8.0-45-generic 6.8.0-40-generic; do touch /boot/vmlinuz-$v /boot/initrd.img-$v; done
@@ -59,16 +59,9 @@ reinst > /tmp/up.log 2>&1 && say "package manager: ok" || { say "package manager
 material-grub doctor > /tmp/doctor2.txt 2>&1 && say "doctor: ok" || { say "doctor: FAILED"; cat /tmp/doctor2.txt | tee -a $R; exit 1; }
 grep -q "^STYLE=list" /etc/material-grub.conf && say "config kept" || { say "config OVERWRITTEN"; exit 1; }
 
-say "== optional GUI package"
-inst_gui > /tmp/gui.log 2>&1 && say "gui package manager: ok" || { say "gui package manager: FAILED"; tail -30 /tmp/gui.log | tee -a $R; exit 1; }
-for f in /usr/share/material-grub-gui/material-grub-gui /usr/libexec/material-grub-gui-helper /usr/share/polkit-1/actions/org.material-grub.gui.policy /usr/share/applications/material-grub-gui.desktop /usr/share/material-grub-gui/web/index.html; do
-  [ -e "$f" ] || { say "gui file missing: $f"; exit 1; }
-done
-material-grub gui --help >/dev/null 2>&1 && say "material-grub gui starts" || { say "material-grub gui --help FAILED"; material-grub gui --help 2>&1 | tail -5 | tee -a $R; exit 1; }
+say "== the single command"
 extra=$(ls /usr/local/bin /usr/local/sbin /usr/bin /usr/sbin 2>/dev/null | grep "^material-grub" | sort -u | tr "\n" " ")
 [ "$extra" = "material-grub " ] && say "only one command on the PATH: material-grub" || { say "unexpected commands on the PATH: $extra"; exit 1; }
-python3 /src/tests/containers/gui_probe.py > /tmp/guiprobe.txt 2>&1 && say "the packaged GUI answers (state, previews in 4 styles, security checks)" || { say "GUI PROBE FAILED"; tail -20 /tmp/guiprobe.txt | tee -a $R; exit 1; }
-echo '{"verb":"nope"}' | /usr/libexec/material-grub-gui-helper | grep -q '"event": "error"' && say "helper refuses an unknown request" || { say "helper did not refuse an unknown request"; exit 1; }
 
 say "== broken upgrade"
 # a checker that rejects only our annotated file (grub-mkconfig's own check of its fresh output must still pass)

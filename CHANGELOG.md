@@ -10,6 +10,7 @@ Groundwork for optional parts from other packages (the first is the Plymouth boo
 - Runtime options `PLYMOUTH`, `PLYMOUTH_BAR` and `PLYMOUTH_MOTION` in `/etc/material-grub.conf` (validated, kept in presets); they do nothing until the Plymouth part is installed.
 
 **Changed**
+- **The stand-alone GUI is retired.** The editor is `material-boot ui` in material-boot-core, which also replaces the `material-grub-gui` package on upgrade. `material-grub gui` starts it, the installer and TUI no longer offer a GUI, `--with-gui` is accepted and ignored with a warning, and `sudo ./install.sh --uninstall` still removes an old GUI's files. The source stays in git history: tag `archive/gui-0.7.1` (docs/gui.md, `gui/` and its tests are there).
 - **Material GRUB now uses material-boot-core** for the code it shares with the other Material Boot parts: the palettes, the scene renderer, the conf, overrides and presets, the state record and the migrations moved there (about 2,000 lines fewer here; the old module names stay and point at the core). **The core is a requirement**: the installed tools import it from `/usr/share/material-boot/lib` and say what to install when it is missing; `sudo ./install.sh` checks for it before it touches anything. See `docs/install.md`.
 - **Python 3.9 or newer is needed** (it was documented as 3.8, but the colour library the tools import never worked on 3.8). `install.sh` looks for 3.9+.
 - The package no longer carries its own copy of the colour library (the core has it).
