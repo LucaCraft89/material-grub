@@ -1,7 +1,7 @@
 # Builds from source: the RPM ships the sources; the theme is rendered on the target machine in %posttrans
 # (install.sh --from-package), so nothing prebuilt is downloaded. COPR builds this spec from the tagged tarball.
 Name:           material-grub
-Version:        1.2.0
+Version:        1.3.0
 Release:        1%{?dist}
 Summary:        Material 3 Expressive GRUB theme, built from source on your machine
 License:        MIT
@@ -47,6 +47,9 @@ if [ $1 -eq 0 ]; then sh /usr/share/material-grub-src/install/uninstall.sh || :;
 
 
 %changelog
+* Thu Dec 03 2026 LucaCraft89 <noreply@users.noreply.github.com> - 1.3.0-1
+- Ventoy: a colour scheme per stick (dark or light, whatever the package was built in); `--uninstall` restores your own theme; a damaged ventoy.json no longer stops the install.
+
 * Sat Nov 28 2026 LucaCraft89 <noreply@users.noreply.github.com> - 1.2.0-1
 - The material-grub command is replaced by `material-boot grub`; the editor is the core's.
 

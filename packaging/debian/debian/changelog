@@ -1,3 +1,9 @@
+material-grub (1.3.0) unstable; urgency=medium
+
+  * Ventoy: a colour scheme per stick (dark or light, whatever the package was built in); --uninstall restores your own theme; a damaged ventoy.json no longer stops the install.
+
+ -- LucaCraft89 <noreply@users.noreply.github.com>  Thu, 03 Dec 2026 12:00:00 +0000
+
 material-grub (1.2.0) unstable; urgency=medium
 
   * The material-grub command is replaced by `material-boot grub`; the editor is the core's.
