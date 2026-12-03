@@ -493,6 +493,74 @@ class Stick(unittest.TestCase):
         self.assertEqual(j["menu_class"][0], {"key": "mine", "class": "x"})
         self.assertIn("theme", j)
 
+    USER_THEME = {"file": "/ventoy/mytheme/theme.txt", "gfxmode": "1024x768", "display_mode": "GUI"}
+
+    def with_user_theme(self):
+        j = json.loads(self.vj.read_text())
+        j["theme"] = dict(self.USER_THEME)
+        self.vj.write_text(json.dumps(j))
+        return j
+
+    def test_uninstall_restores_the_users_theme(self):
+        orig = self.with_user_theme()
+        self.run_tool()
+        self.assertNotEqual(json.loads(self.vj.read_text())["theme"]["file"], self.USER_THEME["file"])
+        state = json.loads((self.d / "ventoy/material-grub-state.json").read_text())
+        self.assertEqual(state["prev_theme"], self.USER_THEME)
+        self.run_tool()  # a second install keeps it
+        self.assertEqual(
+            json.loads((self.d / "ventoy/material-grub-state.json").read_text())["prev_theme"], self.USER_THEME
+        )
+        self.run_tool("--uninstall")
+        self.assertEqual(json.loads(self.vj.read_text()), orig)
+
+    def test_state_of_an_older_version_does_not_restore_our_own_theme(self):
+        orig = json.loads(self.vj.read_text())  # no theme of the user's
+        self.run_tool()
+        sp = self.d / "ventoy/material-grub-state.json"
+        state = json.loads(sp.read_text())
+        state["prev_theme"] = json.loads(self.vj.read_text())["theme"]  # what the old bug stored: the tool's own theme
+        sp.write_text(json.dumps(state))
+        self.run_tool()  # re-install over it
+        self.assertIsNone(json.loads(sp.read_text())["prev_theme"])
+        state["prev_theme"] = json.loads(self.vj.read_text())["theme"]
+        sp.write_text(json.dumps(state))
+        self.run_tool("--uninstall")
+        self.assertEqual(json.loads(self.vj.read_text()), orig)  # the theme key is removed, not set to ours
+
+    def test_unreadable_ventoy_json_fails_cleanly_and_writes_nothing(self):
+        self.vj.unlink()
+        self.vj.mkdir()  # cannot be read as a file, and works as root too
+        r = subprocess.run(
+            [sys.executable, str(TOOL), str(self.d), "--pkg", str(PKG), "--res", "1920x1080"],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(r.returncode, 1)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertEqual(r.stderr.count("\n"), 1)
+        self.assertIn("error: cannot read", r.stderr)
+        self.assertFalse((self.d / "ventoy/themes").exists())
+        self.assertFalse((self.d / "ventoy/material-grub-state.json").exists())
+
+    @unittest.skipIf(
+        hasattr(os, "geteuid") and os.geteuid() == 0, "root reads any file: the permission case needs a non-root user"
+    )
+    def test_ventoy_json_without_read_permission_fails_cleanly(self):
+        self.vj.chmod(0)
+        try:
+            r = subprocess.run(
+                [sys.executable, str(TOOL), str(self.d), "--pkg", str(PKG), "--res", "1920x1080"],
+                capture_output=True,
+                text=True,
+            )
+        finally:
+            self.vj.chmod(0o644)
+        self.assertEqual(r.returncode, 1)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("error: cannot read", r.stderr)
+        self.assertFalse((self.d / "ventoy/themes").exists())
+
     def test_a_size_named_twice_is_themed_once(self):
         r = self.run_tool(res="1920x1080,1280x720,1920x1080")
         self.assertIn("resolutions 1920x1080, 1280x720\n", r.stdout)
