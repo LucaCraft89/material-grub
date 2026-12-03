@@ -478,8 +478,23 @@ def load_json(p):
     return {}
 
 
+def read_json(p):
+    """load_json, but a file that cannot be opened at all (permissions, I/O error) ends the run with one clean line instead of a traceback."""
+    try:
+        return load_json(p)
+    except OSError as e:
+        sys.exit(f"material-grub-ventoy: error: cannot read {p}: {e.strerror or e}; nothing was changed")
+
+
+def users_theme(prev, ours):
+    """The saved previous theme, or None when it is this tool's own (an older version saved the block it had just rewritten)."""
+    pf = prev.get("file") if isinstance(prev, dict) else None
+    pf = [pf] if isinstance(pf, str) else pf or []
+    return None if pf and all(f in ours or f.startswith(f"/{THEMES}/material_") for f in pf) else prev
+
+
 def uninstall():
-    vj = load_json(vj_path)
+    vj = read_json(vj_path)
     mine = state.get("menu_class", [])
     vj["menu_class"] = [m for m in vj.get("menu_class", []) if m not in mine]
     if not vj["menu_class"]:
@@ -494,8 +509,9 @@ def uninstall():
     files = [files] if isinstance(files, str) else files or []
     if files and all(f in ours for f in files):
         vj.pop("theme", None)
-        if state.get("prev_theme"):
-            vj["theme"] = state["prev_theme"]
+        prev = users_theme(state.get("prev_theme"), ours)
+        if prev:
+            vj["theme"] = prev
     save_json(vj_path, vj)
     for d in state.get("theme_dirs", []):
         shutil.rmtree(stick / d, ignore_errors=True)
@@ -618,10 +634,11 @@ def main():
     PKG = Path(arg("--pkg", "/usr/share/material-grub"))
     vj_path = stick / "ventoy/ventoy.json"
     state_path = stick / STATE
-    state = load_json(state_path)
+    state = read_json(state_path)
     if "--uninstall" in sys.argv:
         uninstall()
         sys.exit(0)
+    vj = read_json(vj_path)  # before anything is written: an unreadable ventoy.json must not leave theme folders behind
     try:
         import mgscenes
         from PIL import Image
@@ -948,7 +965,6 @@ def main():
             bak = vj_path.with_name(f"ventoy.json.material-grub.{time.strftime('%Y%m%d-%H%M%S')}.bak")
             if not bak.exists():
                 shutil.copy(vj_path, bak)
-    vj = load_json(vj_path)
     old_mine = state.get("menu_class", [])
     user_mc = [m for m in vj.get("menu_class", []) if m not in old_mine]
     names = sorted({Path(e["path"]).name for e in entries})
@@ -994,7 +1010,11 @@ def main():
     ours = state.get("theme_files", [])
     cur = th.get("file")
     cur = [cur] if isinstance(cur, str) else cur or []
-    prev = state.get("prev_theme") if cur and all(c in ours for c in cur) else (th or None)
+    if cur and all(c in ours for c in cur):
+        prev = state.get("prev_theme")  # our own theme is in place: the user's is what the last install saved
+    else:
+        prev = json.loads(json.dumps(th)) or None  # a copy: `th` is updated below and must not change what is saved
+    prev = users_theme(prev, ours)  # never keep a theme of ours as the "previous" one
     th.update(
         {
             "file": theme_files[0] if len(theme_files) == 1 else theme_files,

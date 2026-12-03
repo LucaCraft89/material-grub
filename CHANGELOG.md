@@ -10,6 +10,8 @@
 
 **Fixed**
 - Ventoy: a damaged `ventoy.json` no longer stops the installer with a traceback (`JSONDecodeError: Extra data`). When a complete document comes first and something else follows, the document is used; a file that cannot be read at all counts as empty. Either way a copy of the original is kept next to it as `ventoy.json.damaged-DATE` and one line says so. A `ventoy.json` with a stray closing brace at the end (Ventoy itself accepts it) is the case this was found with; `tests/fixtures/ventoy-trailing-brace.json` keeps it as a test.
+- Ventoy: `--uninstall` now brings back the theme you had before the install. The state file kept a reference to the theme block that the install then rewrote, so it saved the tool's own theme as the "previous" one. A stick installed by an older version whose state already holds that wrong entry is handled too: the tool's own theme is never restored as the previous one, and the `theme` key is removed instead.
+- Ventoy: a `ventoy.json` that cannot be read at all (no permission, I/O error) now stops the install with one line (`error: cannot read ...`) before anything is written; it used to fail with a traceback after the theme folders were already written, leaving a stray `themes/` folder. A damaged but readable file is still tolerated as before.
 - Ventoy: `ventoy.json` and the state file are written through a temporary file and renamed, so an interrupted write can no longer leave a half-written file or the tail of a longer one.
 - Ventoy: a size named twice in `--res` (for example `1920x1080,1280x720,1920x1080`) is themed once, in the order given.
 - The boot test's configuration now names the scheme, so the light runs boot light (the test wrote only `STYLE`).
