@@ -55,7 +55,7 @@ Without the UI:
 | `--no-cookie`, `--no-logo`, `--no-hints` | Hide the top-right cookie, only its logo, or the key-hint pills. |
 | `--uninstall --ventoy MOUNTPOINT` | Remove the theme and the rules it added; your own settings stay. |
 
-Options are saved on the stick in `/ventoy/material-grub.conf` (`STYLE`, `SCHEME`, `COOKIE`, `LOGO`, `HINTS`, `RAW_NAME`, `MODE`). To change the style, scheme or resolutions, run the installer again.
+Options are saved on the stick in `/ventoy/material-grub.conf` (`STYLE`, `SCHEME`, `COOKIE`, `LOGO`, `HINTS`, `RAW_NAME`, `MODE`). To change the style, scheme or resolutions, run the installer again. `SCHEME` (`dark` or `light`) is honoured by the Ventoy tool itself: if it is not the scheme the package was built in, the tool draws the scenes and bars in the one asked for (`material-grub-ventoy STICK --scheme light` does the same and wins over the file).
 
 ## Customise single images (optional)
 

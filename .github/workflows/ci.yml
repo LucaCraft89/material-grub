@@ -367,7 +367,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [list-dynamic, full-dynamic, list-snapshot, single, gui]
+        scenario: [list-dynamic, full-dynamic, list-snapshot, single, gui, scheme-list, scheme-full]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4     # material-boot-core: the shared code the tools import (install/bin/mgcore.py finds it inside the workspace)

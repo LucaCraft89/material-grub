@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Real Ventoy 1.1.18 in QEMU + OVMF with the 0.7 customisations: per-image colour, icon and name (and the single-colour mode) on the stick, in both Ventoy styles and
 both modes, plus the same customisation made through the GUI in Chrome, written to the stick by the GUI and booted. Checks what Ventoy really draws.
-usage: python3 tests/ventoy_features.py SCENARIO     SCENARIO: list-dynamic | full-dynamic | list-snapshot | single | gui
+usage: python3 tests/ventoy_features.py SCENARIO     SCENARIO: list-dynamic | full-dynamic | list-snapshot | single | gui | scheme-list | scheme-full
+(scheme-*: the stick's SCHEME is the OTHER one than the package was built with; Ventoy must draw the stick in that scheme)
 Needs what tests/ventoy_smoke.py needs (qemu, OVMF, mtools, Pillow, dist/material-grub 1920x1080 dark, Ventoy cached or downloadable); `gui` also Playwright + Chrome.
 Screenshots: build/ventoy-feature-shots/."""
 
@@ -31,15 +32,15 @@ dark = (PKG / "scheme.txt").read_text().strip() != "light"
 pal = json.loads((PKG / "palettes.json").read_text())
 
 
-def surf(seed):
-    return V.hexc(mgpalette.scheme(seed, dark)["surface"])
+def surf(seed, d=None):
+    return V.hexc(mgpalette.scheme(seed, dark if d is None else d)["surface"])
 
 
 def surface_of(img):
     return img.getpixel((img.width - 3, 3))  # the scene's own background, outside the cookie
 
 
-def make_stage(work, style, mode):
+def make_stage(work, style, mode, scheme="dark"):
     """A stick folder themed by the installer (no overrides yet)."""
     stage = work / "stage"
     shutil.rmtree(stage, ignore_errors=True)
@@ -62,7 +63,7 @@ def make_stage(work, style, mode):
             "--mode",
             mode,
             "--scheme",
-            "dark",
+            scheme,
             "--yes",
             "--no-tui",
         ],
@@ -207,6 +208,19 @@ def run_scenario(name):
             for i, im in enumerate(shots):
                 if surface_of(im) != want:
                     fail.append(f"{ISOS[i]}: the single-colour stick should be {want}, got {surface_of(im)}")
+        elif name in ("scheme-list", "scheme-full"):
+            other = "light" if dark else "dark"  # the stick asks for the scheme the package was NOT built in
+            stage = make_stage(work, name.split("-")[1], "dynamic", other)
+            shots = boot_stage(stage, work, 3)
+            save(shots, name)
+            for i, (im, key) in enumerate(zip(shots, ("fedora", "ubuntu", "windows11"))):
+                w = surf(pal[key]["seed"], other == "dark")
+                if surface_of(im) != w:
+                    fail.append(
+                        f"{ISOS[i]}: the {other} scheme was asked for on the stick: want {w}, got {surface_of(im)}"
+                    )
+            if (sum(im.convert("L").resize((1, 1)).getpixel((0, 0)) for im in shots) / 3 > 128) != (other == "light"):
+                fail.append(f"the screens are not {other}")
         elif name == "gui":
             fail += run_gui(work)
         else:
