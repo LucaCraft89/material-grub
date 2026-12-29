@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+**Added**
+- `submenu` in an entry rule of `overrides.json`: the entry is moved into a submenu of that name.
+- Memory test entries have their own catalog key (`memtest`): name and icon, the system section, and one row per title.
+
+**Fixed**
+- Hiding and reordering entries did nothing where `grub.cfg` says `set default="0"` (Ubuntu, Debian, Arch). The first entry is now named by its id first, so the default stays what it was.
+- `material-boot grub apply` builds the theme again (package installs) or says how to (source installs) when the settings ask for another colour scheme than the theme was built in.
+
 ## 1.3.0 (2026-12-03)
 
 **Added**

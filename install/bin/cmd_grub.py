@@ -79,11 +79,38 @@ def env_file():
     return out
 
 
+PACKAGE_INSTALLER = Path("/usr/share/material-grub-src/install.sh")
+
+
+def scheme_mismatch(pkg=None, conf=None):
+    """(built, wanted) when the installed theme was built in another colour scheme than /etc/material-grub.conf asks for, else None. The scenes and
+    icons are baked in one scheme, so a new SCHEME in the conf (the editor writes it) only shows once the theme is built again."""
+    try:
+        built = (Path(pkg or PKG) / "scheme.txt").read_text().strip()
+    except OSError:
+        return None
+    if conf is None:
+        import mgrub
+
+        conf = mgrub.load_conf()
+    return (built, conf["SCHEME"]) if built in ("dark", "light") and built != conf["SCHEME"] else None
+
+
 def c_apply(argv):
-    """Regenerate grub.cfg and re-apply the theme: grub-mkconfig, then the post-processing (validate, roll back on error), under the same lock as the path unit."""
+    """Regenerate grub.cfg and re-apply the theme: grub-mkconfig, then the post-processing (validate, roll back on error), under the same lock as the path unit.
+    When the conf asks for another colour scheme than the theme was built in, the theme is built again first (a package install can do that by itself)."""
     if argv[:1] == ["--status"]:
         return c_doctor([])
     elevate(["apply", *argv], ["/boot"])
+    mm = scheme_mismatch()
+    if mm:
+        if PACKAGE_INSTALLER.is_file():
+            say(f"{PROG}: the theme is built in the {mm[0]} scheme, the settings ask for {mm[1]}: building it again")
+            return run(["sh", PACKAGE_INSTALLER, "--from-package"])  # keeps the conf's scheme; runs grub-mkconfig and the post-processing itself
+        say(
+            f"{PROG}: the theme is built in the {mm[0]} scheme but the settings ask for {mm[1]}. "
+            f"Build it again from your clone with:  sudo ./install.sh --scheme {mm[1]}  (applying now keeps the {mm[0]} images)"
+        )
     env = dict(os.environ, MG_FORCE="1")
     if env_file().get("MG_IMMUTABLE") == "1":
         return run(["sh", "/var/lib/material-grub/postprocess"], env=env)

@@ -115,7 +115,7 @@ GENERIC = mgrub.GENERIC
 MIN_KEY = 4
 # A Ventoy key is a plain substring, so these common words would match archive, kalimba, mintchoc, tailsman...: they only count with a separator after them
 RISKY = {"arch", "kali", "mint", "tails"}
-SYSTEM = {"tux", "iso", "firmware", "reboot", "shutdown", "windows10", "windows11"}
+SYSTEM = {"tux", "iso", "firmware", "reboot", "shutdown", "memtest", "windows10", "windows11"}
 WIN_KEYS = [
     ("windows10", ("Windows10", "Windows_10", "Windows-10", "Windows 10", "Win10", "Win_10", "Win-10", "Win 10")),
     (

@@ -127,11 +127,85 @@ def pin_default(text):
 
 
 def customise(text, cfg_entries, bls_at, ov, log=print):
+    """Apply the user's `hidden`, `order`, `groups` and `submenu` overrides to the annotated grub.cfg. Returns (text, cfg_entries, bls_at)."""
+    return group_submenus(*arrange(text, cfg_entries, bls_at, ov, log), ov, log)
+
+
+def group_submenus(text, cfg_entries, bls_at, ov, log=print):
+    """Entries whose rule names a `submenu` are moved, as whole blocks, into a submenu of that name, which stands where the first of them stood.
+    Left in the main menu: entries inside if/while/function (they cannot be moved), and the entry `set default` names (it would stop being found)."""
+    rules_with = [r for r in ov["entries"] if r.get("submenu")]
+    if not rules_with:
+        return text, cfg_entries, bls_at
+    by_class = {e["class"]: e for e in cfg_entries}
+    defaults = set(re.findall(r'^[ \t]*set[ \t]+default[ \t]*=[ \t]*"([^"$\n]+)"', text, re.M))
+    groups = {}  # name -> [(block, entry)], in menu order
+    for ge in grubscript.scan(text).entries:
+        d = by_class.get(next((c for c in ge.classes if c.startswith("mg_")), None))
+        if d is None or ge.parent is not None or ge.end is None:
+            continue
+        name = next((r["submenu"] for r in rules_with if mgoverrides.matches(r["match"], d)), None)
+        if name is None:
+            continue
+        ids = {ge.title} | {ge.args[i + 1] for i, a in enumerate(ge.args[:-1]) if a in ("--id", "$menuentry_id_option")}
+        if ge.guarded:
+            log(f"material-grub: overrides: '{d['title']}' is inside an if-block, so it stays out of the submenu '{name}'")
+        elif ids & defaults:
+            log(f"material-grub: overrides: '{d['title']}' boots by default, so it stays out of the submenu '{name}'")
+        elif d["class"] not in {x["class"] for _g, x in groups.get(name, [])}:
+            groups.setdefault(name, []).append((ge, d))
+    if not groups:
+        return text, cfg_entries, bls_at
+    edits, parents, moved = [], {}, {}
+    for name, members in groups.items():
+        cls = mgrub.uid("submenu", name)
+        key = members[0][1]["key"]
+        body = "\n".join(text[ge.start : ge.end] for ge, _d in members)
+        block = f"submenu '{name}' --class {cls} --class {key} --id material-sub-{cls} {{\n{body}\n}}"
+        edits += [(ge.start, ge.end, block if n == 0 else "") for n, (ge, _d) in enumerate(members)]
+        parents[members[0][1]["class"]] = (mkentry(name, key, "advanced", "top", cls), [d["class"] for _g, d in members])
+        moved.update({d["class"]: cls for _g, d in members})
+    out, last = [], 0
+    for start, end, repl in sorted(edits):
+        out += [text[last:start], repl]
+        last = end
+    out.append(text[last:])
+    # the entry state: each member (with its own submenu children behind it) goes under its new parent, where the first one stood
+    chunks, cur = [], []
+    for e in cfg_entries:
+        if e.get("level", "top") == "top" and e.get("parent") is None:
+            cur = [e]
+            chunks.append(cur)
+        else:
+            cur.append(e) if chunks else chunks.append([e])
+    at_class = {c[0]["class"]: c for c in chunks}
+    flat, tops, bls_new = [], 0, None
+    seen_tops = 0
+    for c in chunks:
+        head = c[0]
+        if head.get("parent") is None and head.get("level", "top") == "top":
+            if seen_tops == bls_at and bls_new is None:
+                bls_new = tops
+            seen_tops += 1
+        if head["class"] in parents:
+            parent, members = parents[head["class"]]
+            flat.append(parent)
+            tops += 1
+            for m in members:
+                first, *children = at_class[m]
+                flat += [dict(first, level="adv", parent=parent["class"]), *children]
+        elif head["class"] not in moved:
+            flat += c
+            tops += head.get("level", "top") == "top" and head.get("parent") is None
+    return "".join(out), flat, tops if bls_new is None else bls_new
+
+
+def arrange(text, cfg_entries, bls_at, ov, log=print):
     """Apply the user's `hidden`, `order` and `groups` overrides to the annotated grub.cfg. Only whole menuentry/submenu blocks that stand at the
     top level of the script (not inside if/while/function) are touched: hidden ones are replaced by a comment, the others swap places with each
     other, so everything between the blocks stays where it is. The blscfg block counts as one movable item that belongs to the Linux group.
     Returns (text, cfg_entries, bls_at). Anything unusual (a numeric `set default`) leaves everything as it was."""
-    wants = bool(ov["order"] or ov["groups"] or any(r.get("hidden") for r in ov["entries"]))
+    wants = bool(ov["order"] or ov["groups"] or any(r.get("hidden") or r.get("submenu") for r in ov["entries"]))
     if not wants:
         return text, cfg_entries, bls_at
     pinned = pin_default(text)

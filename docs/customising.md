@@ -16,18 +16,20 @@ Two layers, both applied without a rebuild (only the dark/light scheme and the r
   "entries": [
     {"match": {"key": "fedora"}, "name": "Work laptop", "color": "#2E7D32", "icon": "tux"},
     {"match": {"title": "windows"}, "icon": "file:my-logo.png"},
-    {"match": {"title": "memtest"}, "hidden": true}
+    {"match": {"key": "memtest"}, "hidden": true},
+    {"match": {"key": "windows11"}, "submenu": "Other systems"}
   ]
 }
 ```
 
 - **seed** `mode`: `multi` (the default: every distro keeps its brand colour) or `single` (every entry uses the Material 3 palette of one seed colour). `sudo ./install.sh --seed '#7E57C2'` (or the colour step of the installer's TUI, with 32 preset colours) writes it.
-- **entries** are rules, first match wins. A `match` is exactly one of `{"key": "fedora"}` (every entry of that catalog distro, it keeps working after kernel updates), `{"class": "mg_..."}` (one entry; the class changes when its title does) or `{"title": "text"}` (the entry's title contains the text, any case). A rule may set `name`, `color` (`#RRGGBB`), `icon` and `hidden`.
+- **entries** are rules, first match wins. A `match` is exactly one of `{"key": "fedora"}` (every entry of that catalog distro, it keeps working after kernel updates), `{"class": "mg_..."}` (one entry; the class changes when its title does) or `{"title": "text"}` (the entry's title contains the text, any case). A rule may set `name`, `color` (`#RRGGBB`), `icon`, `hidden` and `submenu`.
 - **icon** is a catalog key (`tux`, `arch`, ...) or `file:NAME` for a picture in `/etc/material-grub/icons/` (PNG, JPEG, SVG, WEBP, GIF or BMP). A picture is drawn in full colour on a white badge on the entry's screen and as a one-colour shape in the rail and list rows. SVG needs `rsvg-convert` (the installer already requires it).
 - **groups** orders the sections (`linux`, `windows`, `system`); **order** orders entries inside them (or everywhere when `groups` is empty). The real GRUB menu is reordered, not only the pictures.
 - **hidden** removes the entry from the GRUB menu (nothing is deleted from disk).
+- **submenu** moves the entry into a submenu with that name (1 to 48 characters, no quotes, `\`, `$`, braces or `>`); entries with the same name share it, and it stands where the first of them stood. The entry `set default` names stays in the main menu.
 
-What cannot be done, and why: entries that GRUB creates inside an `if` block or a function (usually `UEFI Firmware Settings`) are left alone, because moving or removing a block from inside a construct could break the script. If `grub.cfg` chooses its default entry by number (`set default="0"`), hiding and reordering are skipped, because they would change which entry is the default. A bad overrides file never breaks the boot: it is reported by `doctor` and ignored.
+What cannot be done, and why: entries that GRUB creates inside an `if` block or a function (usually `UEFI Firmware Settings`) are left alone, because moving or removing a block from inside a construct could break the script. A `set default="0"` (what `grub-mkconfig` writes on Ubuntu, Debian and Arch) is replaced by the name of the entry that is first before anything moves, so the same one still boots; with any other number, hiding and reordering are skipped. A bad overrides file never breaks the boot: it is reported by `doctor` and ignored.
 
 Pictures of each of these in real GRUB: [showcase.md](showcase.md).
 
