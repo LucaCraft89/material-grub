@@ -100,6 +100,32 @@ def group_of(key):
     )
 
 
+_NUMERIC_DEFAULT = re.compile(r'^([ \t]*set[ \t]+default[ \t]*=[ \t]*)("?)(\d+)\2[ \t]*$', re.M)
+
+
+def pin_default(text):
+    """`set default="0"` (what grub-mkconfig writes on Ubuntu, Debian and Arch) means "the first entry", so hiding or moving entries would change what
+    boots. Name the entry that is first NOW (its id, else its title) instead of the number, and the menu can be rearranged without changing the default.
+    Returns the text (unchanged when no default is numeric), or None when a number cannot be turned into a name: another number than 0, a line that
+    is not a plain assignment, a first entry that sits in an `if`, or a name GRUB would expand or split."""
+    anywhere = len(re.findall(r'^[ \t]*set[ \t]+default[ \t]*=[ \t]*"?\d', text, re.M))
+    if not anywhere:
+        return text
+    found = _NUMERIC_DEFAULT.findall(text)
+    if len(found) != anywhere or any(n != "0" for _, _, n in found):
+        return None
+    first = next((e for e in grubscript.scan(text).entries if e.parent is None), None)
+    if first is None or first.guarded or re.search(r"^[ \t]*blscfg\b|structured BLS entries", text[: first.start], re.M):
+        return None  # (with blscfg before it, "0" means one of its entries, which has no name here)
+    ident = first.title
+    for i, arg in enumerate(first.args[:-1]):
+        if arg in ("--id", "$menuentry_id_option", "${menuentry_id_option}"):
+            ident = first.args[i + 1]
+    if not ident or ident.isdigit() or any(c in ident for c in '"$\\>\n'):
+        return None
+    return _NUMERIC_DEFAULT.sub(lambda m: f'{m[1]}"{ident}"', text)
+
+
 def customise(text, cfg_entries, bls_at, ov, log=print):
     """Apply the user's `hidden`, `order` and `groups` overrides to the annotated grub.cfg. Only whole menuentry/submenu blocks that stand at the
     top level of the script (not inside if/while/function) are touched: hidden ones are replaced by a comment, the others swap places with each
@@ -108,11 +134,13 @@ def customise(text, cfg_entries, bls_at, ov, log=print):
     wants = bool(ov["order"] or ov["groups"] or any(r.get("hidden") for r in ov["entries"]))
     if not wants:
         return text, cfg_entries, bls_at
-    if re.search(r'^\s*set\s+default\s*=\s*"?\d', text, re.M):
+    pinned = pin_default(text)
+    if pinned is None:
         log(
-            "material-grub: overrides: grub.cfg selects its default entry by number, so entries are not hidden or reordered"
+            "material-grub: overrides: grub.cfg selects its default entry by a number that cannot be turned into a name, so entries are not hidden or reordered"
         )
         return text, cfg_entries, bls_at
+    text = pinned
     by_class = {e["class"]: e for e in cfg_entries}
 
     def info(ge):

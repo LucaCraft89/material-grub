@@ -101,12 +101,24 @@ class Customise(unittest.TestCase):
         self.assertIn("UEFI Firmware Settings", titles(t2))
         self.assertEqual(titles(t2)[-1], "UEFI Firmware Settings")
 
-    def test_numeric_default_means_hands_off(self):
+    def test_numeric_default_zero_is_pinned_to_the_first_entry_by_name(self):
         t, e, b = self.prep('set default="0"\n' + CFG)
-        logs = []
-        r = cmd_classes.customise(t, e, b, ov(groups=["windows"]), log=logs.append)
-        self.assertEqual(r, (t, e, b))
-        self.assertTrue(logs)
+        first = titles(t)[0]
+        t2, _e2, _ = cmd_classes.customise(t, e, b, ov(groups=["windows"]))
+        self.assertIn(f'set default="{first}"', t2)  # what booted by default before still does
+        self.assertNotEqual(titles(t2)[0], first)
+
+    def test_numeric_default_prefers_the_entry_id(self):
+        cfg = "set default=\"0\"\nmenuentry 'A' $menuentry_id_option 'gnulinux-a' {\n true\n}\n"
+        self.assertIn('set default="gnulinux-a"', cmd_classes.pin_default(cfg))
+
+    def test_a_default_that_cannot_be_named_means_hands_off(self):
+        for head in ('set default="2"\n', 'set default="0"; true\n', 'set default="0"\nblscfg\n'):
+            t, e, b = self.prep(head + CFG)
+            logs = []
+            r = cmd_classes.customise(t, e, b, ov(groups=["windows"]), log=logs.append)
+            self.assertEqual(r, (t, e, b), head)
+            self.assertTrue(logs, head)
 
     def test_bls_block_moves_as_one_item(self):
         cfg = "set timeout=5\nblscfg\nmenuentry 'Windows Boot Manager' --class windows {\n  true\n}\n"
