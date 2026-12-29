@@ -115,6 +115,15 @@ D = [
     ("firmware", "Firmware", "UEFI settings", MS % "memory", "#7E57C2", "chosen", ["efi", "uefi", "uefi-firmware"]),
     ("reboot", "Restart", "Reboot the machine", MS % "restart_alt", "#2E9E5B", "chosen", ["restart"]),
     ("shutdown", "Shut down", "Power off", MS % "power_settings_new", "#C62828", "chosen", ["poweroff", "halt"]),
+    (
+        "memtest",
+        "Memory test",
+        "Check the RAM",
+        MS % "memory",
+        "#26A69A",
+        "proposed",
+        ["memtest86", "memtest86+", "memtest86plus", "mt86", "mt86+x64", "mt86+ia32"],
+    ),
 ]
 # Scene-only entries: built like the others (scene, palette, glyph) but NOT part of D, so they never match an entry title on a PC and are not in the gallery.
 # "iso": the grey disc scene Ventoy shows for a file it cannot place (the PC fallback stays Tux).

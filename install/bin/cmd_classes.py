@@ -84,13 +84,18 @@ bls_entries = []
 BLS_MARK = "# material-grub: structured BLS entries"
 
 
+def kind_of(title, key, is_submenu=False):
+    """The core's kind, except that a memory test is a plain entry (no kernel, no recovery variants)."""
+    return "plain" if key == "memtest" else mgrub.kind_of(title, key, is_submenu)
+
+
 def group_of(key):
     base = key.split("~", 1)[0]
     return (
         "windows"
         if base in ("windows10", "windows11")
         else "system"
-        if base in ("firmware", "reboot", "shutdown")
+        if base in ("firmware", "reboot", "shutdown", "memtest")
         else "linux"
     )
 
@@ -234,14 +239,17 @@ def annotate(text, bls_confs, mbase, fallback):
     cfg_entries, inserts, ids = [], [], {}
     for e in sc.entries:  # file order, parents before their children
         key = key_of(e.title, e.classes)
-        kind = mgrub.kind_of(e.title, key, e.word == "submenu")
+        kind = kind_of(e.title, key, e.word == "submenu")
         c = mgrub.uid(
             e.level, e.title
         )  # unique per entry, also for plain ones (Windows, Firmware...): their key stays the 2nd class, so the shared class scene is the fallback
         if c not in e.classes:
             inserts.append((e.title_end, f" --class {c}" + (f" --class {key}" if c != key else "")))
         ids[id(e)] = c
-        cfg_entries.append(mkentry(e.title, key, kind, e.level, c, parent=ids.get(id(e.parent))))
+        parent = ids.get(id(e.parent))
+        if any(x["class"] == c and x.get("parent") == parent for x in cfg_entries):
+            continue  # the same title twice (memtest86+ lists its .bin and .efi builds under one name, one of them per firmware): one row, both blocks keep the class
+        cfg_entries.append(mkentry(e.title, key, kind, e.level, c, parent=parent))
     lines = grubscript.split_lines(text)
     offsets, pos = [], 0
     for ln in lines:
@@ -381,7 +389,7 @@ def main():
             f, d = item
             title = d.get("title", f.stem)
             key = key_of(title, [d["grub_class"]] if "grub_class" in d else [])
-            kind = mgrub.kind_of(title, key)
+            kind = kind_of(title, key)
             cls = mgrub.uid(level, title)
             if mgoverrides.rule_for(ovr, {"key": key, "class": cls, "title": title}).get("hidden"):
                 return
